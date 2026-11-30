@@ -1,0 +1,50 @@
+# ⚠️ NOT used for local development — local runs on Homebrew postgresql@17 (see README).
+# Kept for CLOUD / containerized DEPLOYMENT: brings up Postgres 17 + pgvector so the
+# same schema + Node server can run off a container instead of the brew service.
+#
+#   docker compose up -d
+#   DATABASE_URL=postgres://postgres:openbrain@db:5432/openbrain  (from the app container)
+#   DATABASE_URL=postgres://postgres:openbrain@localhost:5432/openbrain  (from the host)
+#   npm run setup-db   # applies schema.sql with EMBEDDING_DIM substituted
+#
+# Reset (DELETES all thoughts):  docker compose down -v
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: open-brain-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: openbrain
+      POSTGRES_DB: openbrain
+    ports:
+      - "5432:5432"
+    volumes:
+      - open_brain_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d openbrain"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # MCP server container. Reads LLM config/keys from .env; DATABASE_URL is overridden
+  # to reach the db service by name. For vertex_ai/* in the cloud, provide a GCP
+  # service account (ADC isn't available in a container) via the commented mount below.
+  app:
+    build: .
+    container_name: open-brain-mcp
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://postgres:openbrain@db:5432/openbrain
+      # GOOGLE_APPLICATION_CREDENTIALS: /secrets/sa.json
+    ports:
+      - "8787:8787"
+    # volumes:
+    #   - ./sa.json:/secrets/sa.json:ro   # GCP service account for vertex_ai/* (keep out of git)
+
+volumes:
+  open_brain_pgdata:

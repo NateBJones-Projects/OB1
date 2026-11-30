@@ -1,0 +1,22 @@
+{
+  "name": "open-brain-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Open Brain MCP server backed by local Postgres + pgvector (no Supabase).",
+  "scripts": {
+    "setup-db": "node setup-db.mjs",
+    "start": "node server.mjs",
+    "smoke": "node smoke-test.mjs"
+  },
+  "dependencies": {
+    "@hono/mcp": "^0.1.5",
+    "@hono/node-server": "^1.19.11",
+    "@modelcontextprotocol/sdk": "^1.28.0",
+    "dotenv": "^16.4.5",
+    "google-auth-library": "^9.15.0",
+    "hono": "^4.12.9",
+    "pg": "^8.13.1",
+    "zod": "^4.1.13"
+  }
+}

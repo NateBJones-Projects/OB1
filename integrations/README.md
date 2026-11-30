@@ -12,6 +12,7 @@ MCP server extensions, webhook receivers, and capture sources beyond your AI too
 | [Hermes Agent Memory](hermes-agent-memory/) | Native Hermes Agent `MemoryProvider` for OB1 Agent Memory — auto-recall, auto-writeback, governance parity with the OpenClaw plugin |
 | [Slack Capture](slack-capture/) | Type thoughts in a Slack channel, automatically embedded and stored |
 | [Discord Capture](discord-capture/) | Capture thoughts from a Discord server |
+| [Local Postgres + Node LLM Factory](local-postgres/) | Self-hosted Open Brain MCP server on local Postgres + pgvector, with Vertex AI / OpenRouter provider chains (failover or race) |
 
 ## Contributing
 

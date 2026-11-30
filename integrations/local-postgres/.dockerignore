@@ -1,0 +1,8 @@
+node_modules
+.env
+*.log
+probe*.mjs
+e2e.mjs
+smoke-test.mjs
+DIFFERENCES-AND-PLAN.md
+README.md

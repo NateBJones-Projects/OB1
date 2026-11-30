@@ -1,0 +1,20 @@
+{
+  "name": "Local Postgres + Node LLM Factory",
+  "description": "Run the Open Brain MCP server on local Postgres + pgvector (halfvec) with a Node LLM factory that chains Vertex AI Gemini and OpenRouter via failover or race routing.",
+  "category": "integrations",
+  "author": {
+    "name": "shdmitry2000",
+    "github": "shdmitry2000"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": ["PostgreSQL + pgvector", "OpenRouter", "Google Vertex AI (optional)"],
+    "tools": ["Node.js 18+"]
+  },
+  "tags": ["postgres", "pgvector", "self-hosted", "llm-factory", "vertex-ai", "openrouter", "mcp"],
+  "difficulty": "intermediate",
+  "estimated_time": "45 minutes",
+  "created": "2026-11-30",
+  "updated": "2026-11-30"
+}
