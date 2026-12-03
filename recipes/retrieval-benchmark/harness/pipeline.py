@@ -69,8 +69,12 @@ def run(options, deps) -> int:
             if not outcome.ok:
                 raise Stop("capture_thought failed for %s: %s" % (record["id"], outcome.error or outcome.text), True)
         exported = deps.rest.export()
-        (options.run_dir / "stored-rows.json").write_text(
-            json.dumps(exported, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        stored = options.run_dir / "stored-rows.json"
+        stored.write_text(json.dumps(exported, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        deps.run_child(
+            [options.python, "-I", "-B", str(options.folder / "verify_mapping.py"), str(stored)],
+            capture_output=True, text=True,
+        )
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)

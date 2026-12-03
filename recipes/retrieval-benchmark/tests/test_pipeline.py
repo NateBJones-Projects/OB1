@@ -225,3 +225,25 @@ def test_U95_stored_rows_holds_the_rest_export_as_utf8_json_unchanged(tmp_path):
     expected = [{"id": row["id"], "content": row["content"]} for row in world.brain.rows]
     assert len(expected) == 19
     assert json.loads(raw.decode("utf-8")) == expected
+
+
+class ChildRecorder:
+    """A run_child that records each command and runs it for real."""
+
+    def __init__(self):
+        self.commands = []
+
+    def __call__(self, args, **kwargs):
+        self.commands.append(list(args))
+        return subprocess.run(args, **kwargs)
+
+
+def test_U96_verify_mapping_runs_as_an_isolated_child_of_the_harness_interpreter(tmp_path):
+    recorder = ChildRecorder()
+    world = World(tmp_path, run_child=recorder)
+
+    world.run()
+
+    assert recorder.commands[0] == [
+        sys.executable, "-I", "-B", str(paths.VERIFY_MAPPING), str(world.run_dir / "stored-rows.json"),
+    ]
