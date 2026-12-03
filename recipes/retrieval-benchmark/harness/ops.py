@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import List
 from urllib.parse import parse_qs, urlsplit
 
 from .types import Stop
+
+_SHAPES = re.compile(rb"sb_secret_|sk-or-|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
 
 def cleanup(run_dir, rest) -> None:
@@ -52,6 +55,6 @@ def scan(run_dir, credentials) -> List[str]:
     for path in sorted(Path(run_dir).rglob("*")):
         if path.is_file():
             data = path.read_bytes()
-            if any(needle in data for needle in needles):
+            if _SHAPES.search(data) or any(needle in data for needle in needles):
                 hits.append(str(path))
     return hits

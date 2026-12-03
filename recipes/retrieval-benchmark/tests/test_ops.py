@@ -170,3 +170,15 @@ def test_U81_scan_reports_a_file_containing_the_key_value_from_the_mcp_url(tmp_p
     (tmp_path / "leak.txt").write_text("saw " + url_key + " here", encoding="utf-8")
     (tmp_path / "clean.txt").write_text("only the host " + env.MCP_HOST, encoding="utf-8")
     assert ops.scan(tmp_path, creds) == [str(tmp_path / "leak.txt")]
+
+
+def test_U82_scan_reports_files_containing_generic_key_shapes(tmp_path):
+    shapes = {
+        "secret.txt": "sb_secret_" + "a" * 20,
+        "router.txt": "token sk-or-v1-" + "b" * 20,
+        "jwt.txt": env.JWT_LIKE,
+    }
+    for name, text in shapes.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    (tmp_path / "clean.txt").write_text("plain text. v1.2.3 and a.b.c are not secrets", encoding="utf-8")
+    assert ops.scan(tmp_path, _creds()) == sorted(str(tmp_path / n) for n in shapes)
