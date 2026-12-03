@@ -26,3 +26,11 @@ def test_U32_identifier_is_the_project_ref_for_a_supabase_co_url():
 def test_U33_identifier_is_host_and_port_for_any_other_url():
     client, _, _ = make(url=env.SELFHOSTED_URL)
     assert client.identifier() == "10.0.0.5:8000"
+
+
+def test_U34_jwt_key_is_sent_as_apikey_and_bearer():
+    client, transport, _ = make(key=env.JWT_LIKE)
+    client.count()
+    (request,) = transport.requests
+    assert request.header("apikey") == env.JWT_LIKE
+    assert request.header("authorization") == "Bearer " + env.JWT_LIKE

@@ -13,6 +13,14 @@ class RestClient:
         self.transport = transport
         self.timeout = timeout
 
+    def _send(self, method, query, extra=None):
+        headers = {"apikey": self.service_role_key}
+        if len(self.service_role_key.split(".")) == 3:
+            headers["authorization"] = "Bearer " + self.service_role_key
+        headers.update(extra or {})
+        url = self.supabase_url + "/rest/v1/thoughts?" + query
+        return self.transport(method, url, headers, None, self.timeout)
+
     def identifier(self) -> str:
         parts = urlsplit(self.supabase_url)
         if parts.hostname.endswith(".supabase.co"):
@@ -20,7 +28,7 @@ class RestClient:
         return parts.netloc
 
     def count(self) -> int:
-        raise NotImplementedError("RestClient.count")
+        self._send("HEAD", "select=id")
 
     def export(self) -> List[dict]:
         raise NotImplementedError("RestClient.export")
