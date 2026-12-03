@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -77,8 +78,28 @@ def run(options, deps) -> int:
         )
         if verified.returncode != 0:
             raise Stop("verify_mapping.py failed: %s" % _last_line(verified.stderr), True)
+        cases = []
         for question in _fixture(options, "questions.json"):
-            deps.mcp.call_tool("search", {"query": question["question"]})
+            request = {"name": "search", "arguments": {"query": question["question"]}}
+            outcome = deps.mcp.call_tool("search", request["arguments"])
+            returned = [row["id"] for row in json.loads(outcome.text)["results"]]
+            cases.append({
+                "case_id": question["case_id"],
+                "request": request,
+                "outcome": "ok",
+                "response_text": outcome.text,
+                "is_error": outcome.is_error,
+                "returned_ids": returned,
+            })
+        capture = {
+            "backend_revision": options.backend_revision,
+            "settings": {"limit": 10, "threshold": 0.5, "filter": {}},
+            "captured_at": deps.clock(),
+            "mcp_host": options.mcp_host,
+            "verified_map_sha256": hashlib.sha256((options.run_dir / "verified-map.json").read_bytes()).hexdigest(),
+            "cases": cases,
+        }
+        _write_json(options.run_dir / "capture.json", capture)
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)

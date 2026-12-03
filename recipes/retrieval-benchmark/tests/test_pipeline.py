@@ -1,5 +1,6 @@
 """Stream P: harness/pipeline.py, the benchmark run, over the fakes in tests/helpers."""
 
+import hashlib
 import io
 import json
 import pathlib
@@ -299,3 +300,33 @@ def test_U100_the_ten_searches_follow_the_questions_order_with_only_the_query(tm
     assert search_calls(world) == [
         {"name": "search", "arguments": {"query": q["question"]}} for q in paths.questions()
     ]
+
+
+def default_ids(world, case_id):
+    """The backend IDs the fake brain returns by default for a case (Danny's contract rankings)."""
+    ranking = paths.contract_cases()[case_id]["results"]
+    return [world.brain.backend_id_for_fixture(r["record_id"]) for r in ranking]
+
+
+def test_U101_capture_json_holds_the_run_fields_and_each_raw_case(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    capture = world.json("capture.json")
+    cases = capture.pop("cases")
+    assert capture == {
+        "backend_revision": env.REVISION,
+        "settings": {"limit": 10, "threshold": 0.5, "filter": {}},
+        "captured_at": CLOCK,
+        "mcp_host": env.MCP_HOST,
+        "verified_map_sha256": hashlib.sha256((world.run_dir / "verified-map.json").read_bytes()).hexdigest(),
+    }
+    assert [c["case_id"] for c in cases] == [q["case_id"] for q in paths.questions()]
+    for case, question in zip(cases, paths.questions()):
+        ids = default_ids(world, question["case_id"])
+        assert sorted(case) == ["case_id", "is_error", "outcome", "request", "response_text", "returned_ids"]
+        assert case["request"] == {"name": "search", "arguments": {"query": question["question"]}}
+        assert case["outcome"] == "ok" and case["is_error"] is False
+        assert case["returned_ids"] == ids
+        assert [r["id"] for r in json.loads(case["response_text"])["results"]] == ids
