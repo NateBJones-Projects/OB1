@@ -711,3 +711,39 @@ def test_U105_a_run_completes_without_the_harness_ever_opening_judgments(tmp_pat
 
     assert code == 0
     assert refused == []
+
+
+def stops_after_loading(tmp_path):
+    """One configured World per stop condition that can happen once rows may be in the brain."""
+    corpus = paths.corpus()
+    first = corpus[0]["text"]
+    exact = question_text("c-exact")
+
+    def rejecting_scorer(args, **kwargs):
+        if pathlib.Path(args[3]).name == "score.py":
+            return subprocess.CompletedProcess(args, 1, "", "Observation version or fixture fingerprints differ from v1.\n")
+        return subprocess.run(args, **kwargs)
+
+    setups = {
+        "capture fails": dict(brain=FakeBrain(capture_failures={corpus[5]["text"]})),
+        "verify fails": dict(brain=FakeBrain(store_transform=lambda t: t[:-1] if t == first else t)),
+        "unknown id": dict(brain=FakeBrain(search_results={exact: [UNKNOWN_ID]})),
+        "repeated id": dict(brain=FakeBrain(search_results={exact: ["r-weather", "r-weather"]})),
+        "eleven rows": dict(brain=FakeBrain(search_results={exact: [r["id"] for r in corpus[:11]]})),
+        "label not exact": dict(router=FakeOpenRouter(replies={exact: "Supported."})),
+        "scorer rejects": dict(run_child=rejecting_scorer),
+    }
+    for name, setup in setups.items():
+        folder = tmp_path / name.replace(" ", "-")
+        folder.mkdir()
+        yield name, World(folder, **setup)
+
+
+def test_U124_no_stop_after_loading_sends_a_rest_delete(tmp_path):
+    for name, world in stops_after_loading(tmp_path):
+        code = world.run()
+
+        assert code == 1, name
+        assert world.json("run.json")["status"] == "stopped", name
+        assert len(world.brain.rows) > 0, name
+        assert world.transport.sent("DELETE") == [], name
