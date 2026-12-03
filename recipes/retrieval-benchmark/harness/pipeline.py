@@ -140,6 +140,12 @@ def run(options, deps) -> int:
         for entry in decided:
             if "skipped_reason" not in entry and "label" not in entry:
                 raise Stop("case %s: the consumer reply was not an exact label" % entry["case_id"], True)
+        _write_json(options.run_dir / "observations.json", {
+            "schema_version": 1,
+            "suite_fingerprints": _fixture(options, "contract-observations.json")["suite_fingerprints"],
+            "settings": {"limit": 10, "threshold": 0.5, "filter": {}},
+            "cases": [{"case_id": case["case_id"]} for case in cases],
+        })
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)

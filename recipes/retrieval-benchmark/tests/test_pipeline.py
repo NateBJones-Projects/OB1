@@ -540,3 +540,16 @@ def test_U116_consumer_json_holds_the_consumer_prompt_and_each_case_record(tmp_p
             entry.update(reply_text=label, served_model=SERVED_MODEL, provider=PROVIDER, usage=USAGE, label=label)
         expected.append(entry)
     assert cases == expected
+
+
+def test_U117_observations_carry_the_schema_fingerprints_settings_and_one_entry_per_case(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    observations = world.json("observations.json")
+    contract = paths.load("contract-observations.json")
+    assert observations["schema_version"] == 1
+    assert observations["suite_fingerprints"] == contract["suite_fingerprints"]
+    assert observations["settings"] == {"limit": 10, "threshold": 0.5, "filter": {}}
+    assert [c["case_id"] for c in observations["cases"]] == [q["case_id"] for q in paths.questions()]
