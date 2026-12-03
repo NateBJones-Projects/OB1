@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from .types import ConsumerReply, Stop
 
 BASE = "https://openrouter.ai/api/v1"
@@ -32,4 +34,13 @@ class Consumer:
             raise Stop("OpenRouter key check answered %d" % response.status, False)
 
     def decide(self, question, evidence) -> ConsumerReply:
-        raise NotImplementedError("Consumer.decide")
+        user = json.dumps({"question": question, "evidence": evidence}, ensure_ascii=False)
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": PROMPT_TEXT},
+                {"role": "user", "content": user},
+            ],
+        }
+        headers = {"authorization": "Bearer " + self.api_key, "content-type": "application/json"}
+        self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)

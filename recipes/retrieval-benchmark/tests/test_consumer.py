@@ -44,3 +44,26 @@ def test_U48_check_key_on_401_stops_with_rows_not_loaded():
     assert stop.value.rows_loaded is False
     assert "401" in stop.value.reason
     assert wrong not in stop.value.reason
+
+
+QUESTION = paths.questions()[0]["question"]
+
+
+def chat_requests(transport):
+    return [r for r in transport.requests if r.url.endswith("/chat/completions")]
+
+
+def test_U49_decide_sends_model_system_prompt_and_json_user_message():
+    consumer_, transport, _ = make()
+    evidence = ["café note — one", "second text"]
+    consumer_.decide(QUESTION, evidence)
+    (request,) = chat_requests(transport)
+    body = request.json()
+    assert request.method == "POST"
+    assert request.header("authorization") == "Bearer " + env.OPENROUTER_KEY
+    assert request.timeout == 11
+    assert body["model"] == env.CONSUMER_MODEL
+    assert body["messages"] == [
+        {"role": "system", "content": consumer.PROMPT_TEXT},
+        {"role": "user", "content": json.dumps({"question": QUESTION, "evidence": evidence}, ensure_ascii=False)},
+    ]
