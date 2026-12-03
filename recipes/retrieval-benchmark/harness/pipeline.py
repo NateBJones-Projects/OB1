@@ -68,10 +68,13 @@ def run(options, deps) -> int:
         held = _guard("Supabase count", deps.rest.count)
         if held > 0:
             raise Stop("the brain already holds %d thought(s); the run needs an empty brain" % held)
+        loaded = []
         for record in _fixture(options, "corpus.json"):
             outcome = deps.mcp.call_tool("capture_thought", {"content": record["text"]})
             if not outcome.ok:
                 raise Stop("capture_thought failed for %s: %s" % (record["id"], outcome.error or outcome.text), True)
+            loaded.append({"fixture_id": record["id"], "result_text": outcome.text})
+        _write_json(options.run_dir / "load.json", loaded)
         exported = _guard("Supabase export", deps.rest.export, True)
         stored = options.run_dir / "stored-rows.json"
         stored.write_text(json.dumps(exported, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

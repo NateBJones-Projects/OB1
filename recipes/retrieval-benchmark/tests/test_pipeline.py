@@ -794,3 +794,13 @@ def test_refusing_an_existing_run_directory_gives_one_line_on_stderr(tmp_path):
 
     lines = world.err.getvalue().splitlines()
     assert len(lines) == 1 and str(world.run_dir) in lines[0]
+
+
+def test_load_json_records_each_capture_result_in_corpus_order(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    assert world.json("load.json") == [
+        {"fixture_id": record["id"], "result_text": "Captured as thought"} for record in paths.corpus()
+    ]
