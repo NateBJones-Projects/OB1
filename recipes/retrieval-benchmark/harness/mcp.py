@@ -41,7 +41,10 @@ class McpClient:
             return ToolOutcome(False, None, None, str(err))
         if not 200 <= response.status < 300:
             return ToolOutcome(False, None, None, "HTTP %d" % response.status)
-        message = _decode(response)
+        try:
+            message = _decode(response)
+        except ValueError:
+            return ToolOutcome(False, None, None, "unreadable MCP reply (HTTP %d)" % response.status)
         if "error" in message:
             return ToolOutcome(False, None, None, json.dumps(message["error"]))
         result = message["result"]

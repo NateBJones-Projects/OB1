@@ -5,7 +5,7 @@ import json
 import pytest
 
 from harness.mcp import McpClient
-from harness.types import Stop, ToolOutcome, TransportError
+from harness.types import Response, Stop, ToolOutcome, TransportError
 from tests.helpers import env
 from tests.helpers.fake_brain import FakeBrain
 from tests.helpers.fake_transport import FakeTransport, json_response
@@ -107,3 +107,13 @@ def test_U31_failed_call_is_sent_exactly_once():
         outcome = client.call_tool("search", {"query": question})
         assert outcome.ok is False, kind
         assert len(transport.requests) == 1, kind
+
+
+def test_U142_a_2xx_reply_that_is_not_json_is_a_failed_call_not_an_exception():
+    page = Response(200, {"content-type": "text/html"}, b"<html>gateway login page</html>")
+    transport = FakeTransport().route("POST", env.MCP_URL, lambda request: page)
+    client = McpClient(env.MCP_URL, env.MCP_KEY, transport, 11)
+
+    outcome = client.call_tool("search", {"query": "q"})
+
+    assert outcome == ToolOutcome(False, None, None, "unreadable MCP reply (HTTP 200)")
