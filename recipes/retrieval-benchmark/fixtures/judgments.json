@@ -1,0 +1,12 @@
+[
+  {"case_id":"c-paraphrase","supporting_record_ids":["r-delivery-a","r-delivery-b"],"misleading_record_ids":["r-lookalike"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":false},
+  {"case_id":"c-exact","supporting_record_ids":["r-identifier"],"misleading_record_ids":["r-lookalike"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":false},
+  {"case_id":"c-cross-project","supporting_record_ids":["r-lookalike"],"misleading_record_ids":["r-identifier"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":false},
+  {"case_id":"c-duplicates","supporting_record_ids":["r-delivery-a","r-delivery-b"],"misleading_record_ids":["r-lookalike"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":false},
+  {"case_id":"c-changed","supporting_record_ids":["r-decision-new"],"misleading_record_ids":["r-decision-old"],"stale_or_contradicted_record_ids":["r-decision-old"],"insufficient_evidence":false},
+  {"case_id":"c-stable","supporting_record_ids":["r-preference-old"],"misleading_record_ids":["r-preference-other"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":false},
+  {"case_id":"c-missing","supporting_record_ids":[],"misleading_record_ids":["r-budget-note"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":true},
+  {"case_id":"c-unrelated","supporting_record_ids":[],"misleading_record_ids":["r-weather","r-filler-a"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":true},
+  {"case_id":"c-conflicted","supporting_record_ids":[],"misleading_record_ids":["r-conflict-a","r-conflict-b"],"stale_or_contradicted_record_ids":["r-conflict-a","r-conflict-b"],"insufficient_evidence":true},
+  {"case_id":"c-multifact","supporting_record_ids":["r-encryption","r-key-rotation"],"misleading_record_ids":["r-identifier"],"stale_or_contradicted_record_ids":[],"insufficient_evidence":false}
+]
