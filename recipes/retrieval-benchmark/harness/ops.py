@@ -25,6 +25,8 @@ def cleanup(run_dir, rest) -> None:
 def wipe(rest, read_line, write) -> None:
     identifier = rest.identifier()
     count = rest.count()
+    if count == 0:
+        return
     write("Target %s holds %d thought(s). Type the target identifier to delete them all: " % (identifier, count))
     typed = read_line()
     if typed.endswith("\n"):

@@ -95,3 +95,13 @@ def test_U73_wipe_shows_identifier_and_count_before_asking():
     assert IDENTIFIER in output
     assert "5" in output
     assert events.index("write") < events.index("read")
+
+
+def test_U74_wipe_on_count_zero_returns_without_reading_input():
+    rest = FakeRest(counts=(0,))
+
+    def read_line():
+        raise AssertionError("must not read input")
+
+    ops.wipe(rest, read_line, lambda text: None)
+    assert ("delete_all",) not in rest.calls
