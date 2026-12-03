@@ -47,9 +47,16 @@ class Consumer:
             response = self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)
         except TransportError as err:
             return ConsumerReply(None, None, None, None, None, str(err))
-        answer = json.loads(response.body.decode("utf-8"))
+        unreadable = ConsumerReply(None, None, None, None, None, "unreadable consumer reply (HTTP %d)" % response.status)
+        try:
+            answer = json.loads(response.body.decode("utf-8"))
+        except ValueError:
+            return unreadable
         if "error" in answer:
             return ConsumerReply(None, None, None, None, None, answer["error"]["message"])
-        content = answer["choices"][0]["message"]["content"]
+        try:
+            content = answer["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            return unreadable
         label = content if content in LABELS else None
         return ConsumerReply(label, content, answer.get("model"), answer.get("provider"), answer.get("usage"), None)
