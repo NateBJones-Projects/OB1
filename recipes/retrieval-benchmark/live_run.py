@@ -75,7 +75,11 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
         return 2
     environ = os.environ if environ is None else environ
     transport = urllib_transport if transport is None else transport
-    credentials = load_credentials(environ, args.env_file)
+    try:
+        credentials = load_credentials(environ, args.env_file)
+    except Stop as stop:
+        err.write(" ".join(stop.reason.split()) + "\n")
+        return 1
     needed = {
         "run": ("OB1_MCP_URL", "OB1_MCP_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY"),
         "cleanup": ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"),

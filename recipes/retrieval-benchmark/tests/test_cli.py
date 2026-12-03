@@ -238,3 +238,16 @@ def test_U141_an_invalid_backend_revision_exits_1_before_any_network_call(tmp_pa
     assert cli.transport.requests == []
     assert "revision" in cli.err.getvalue()
     assert len(cli.err.getvalue().strip().splitlines()) == 1
+
+
+def test_U145_a_refused_env_file_exits_1_with_one_line_naming_its_mode(tmp_path):
+    cli = Cli(tmp_path)
+    env_file = write_env_file(tmp_path / "bench.env", env.environ(), mode=0o640)
+
+    code = cli.main(["wipe", "--env-file", str(env_file)], environ={})
+
+    assert code == 1
+    assert cli.transport.requests == []
+    message = cli.err.getvalue().strip()
+    assert len(message.splitlines()) == 1
+    assert "0640" in message
