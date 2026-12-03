@@ -122,3 +122,21 @@ def test_U44_non_2xx_answer_stops_with_status_and_only_the_message():
     assert "Invalid API key" in stop.value.reason
     assert "check the key" not in stop.value.reason
     assert "hint" not in stop.value.reason
+
+
+def test_U45_no_recorded_delete_lacks_a_filter_across_every_method():
+    client, transport, brain = make()
+    brain.add_rows(3)
+    ids = [row["id"] for row in brain.rows]
+    client.count()
+    client.export()
+    client.embedding_dimensions()
+    client.delete_ids(ids[:2])
+    client.delete_all()
+    with pytest.raises(ValueError):
+        client.delete_ids([])
+    deletes = [r for r in transport.requests if r.method == "DELETE"]
+    assert len(deletes) == 2
+    for request in deletes:
+        assert request.path == THOUGHTS
+        assert [name for name, _ in request.query if name == "id"], request.url
