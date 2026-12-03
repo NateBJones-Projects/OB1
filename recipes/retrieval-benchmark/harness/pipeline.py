@@ -43,6 +43,8 @@ class Deps:
 
 def run(options, deps) -> int:
     if options.run_dir.exists():
+        if deps.err is not None:
+            deps.err.write("run directory %s already exists; choose a new path\n" % options.run_dir)
         return 1
     options.run_dir.mkdir(parents=True)
     meta = {

@@ -784,3 +784,13 @@ def test_U138_a_rest_or_transport_failure_after_loading_stops_and_says_the_rows_
             lines = world.err.getvalue().splitlines()
             assert len(lines) == 1 and "remain" in lines[0] and "wipe" in lines[0], name
             assert world.transport.sent("DELETE") == [], name
+
+
+def test_refusing_an_existing_run_directory_gives_one_line_on_stderr(tmp_path):
+    world = World(tmp_path)
+    world.run_dir.mkdir()
+
+    world.run()
+
+    lines = world.err.getvalue().splitlines()
+    assert len(lines) == 1 and str(world.run_dir) in lines[0]
