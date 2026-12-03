@@ -72,3 +72,15 @@ def test_U19_http_server_slower_than_timeout_raises_transport_error():
     with serve(delay=1.0) as url:
         with pytest.raises(TransportError):
             urllib_transport("GET", url, {}, None, 0.2)
+
+
+def test_U20_transport_error_message_holds_no_header_value():
+    secret = "header-secret-value-0042"
+    headers = {"x-brain-key": secret, "authorization": "Bearer " + secret}
+    with pytest.raises(TransportError) as refused:
+        urllib_transport("GET", closed_port_url(), headers, None, 5)
+    with serve(delay=1.0) as url:
+        with pytest.raises(TransportError) as slow:
+            urllib_transport("GET", url, headers, None, 0.2)
+    assert secret not in str(refused.value)
+    assert secret not in str(slow.value)
