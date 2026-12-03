@@ -6,7 +6,7 @@ import itertools
 import json
 from typing import List
 
-from .types import ToolOutcome
+from .types import Stop, ToolOutcome
 
 
 class McpClient:
@@ -29,6 +29,9 @@ class McpClient:
 
     def list_tools(self) -> List[str]:
         message = _decode(self._post("tools/list", {}))
+        if "error" in message:
+            error = message["error"]
+            raise Stop("MCP tools/list failed (%s): %s" % (error.get("code"), error.get("message")), False)
         return [tool["name"] for tool in message["result"]["tools"]]
 
     def call_tool(self, name, arguments) -> ToolOutcome:

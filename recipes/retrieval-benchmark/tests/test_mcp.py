@@ -41,3 +41,13 @@ def test_U22_list_tools_returns_names_from_plain_json_reply():
 def test_U23_sse_data_lines_are_read_like_plain_json():
     client, _, _ = make(FakeBrain(tools=["search", "capture_thought"], sse=True))
     assert client.list_tools() == ["search", "capture_thought"]
+
+
+def test_U24_unauthorized_tools_list_stops_with_rows_not_loaded():
+    wrong_key = "wrong-mcp-key-9999"
+    client, _, _ = make(key=wrong_key)
+    with pytest.raises(Stop) as stop:
+        client.list_tools()
+    assert stop.value.rows_loaded is False
+    assert "-32001" in stop.value.reason
+    assert wrong_key not in stop.value.reason
