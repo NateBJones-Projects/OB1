@@ -84,3 +84,10 @@ def test_U28_non_2xx_http_answer_gives_ok_false_with_status_in_error():
     outcome = client.call_tool("search", {"query": question})
     assert (outcome.ok, outcome.text, outcome.is_error) == (False, None, None)
     assert "502" in outcome.error
+
+
+def test_U29_transport_error_gives_ok_false_with_its_message():
+    question = "q-transport"
+    client, _, _ = make(FakeBrain(search_failures={question: "transport"}))
+    outcome = client.call_tool("search", {"query": question})
+    assert outcome == ToolOutcome(False, None, None, "timed out")

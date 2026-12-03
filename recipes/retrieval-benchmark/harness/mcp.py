@@ -6,7 +6,7 @@ import itertools
 import json
 from typing import List
 
-from .types import Stop, ToolOutcome
+from .types import Stop, ToolOutcome, TransportError
 
 
 class McpClient:
@@ -35,7 +35,10 @@ class McpClient:
         return [tool["name"] for tool in message["result"]["tools"]]
 
     def call_tool(self, name, arguments) -> ToolOutcome:
-        response = self._post("tools/call", {"name": name, "arguments": arguments})
+        try:
+            response = self._post("tools/call", {"name": name, "arguments": arguments})
+        except TransportError as err:
+            return ToolOutcome(False, None, None, str(err))
         if not 200 <= response.status < 300:
             return ToolOutcome(False, None, None, "HTTP %d" % response.status)
         message = _decode(response)
