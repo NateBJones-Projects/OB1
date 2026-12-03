@@ -21,8 +21,6 @@ from tests.helpers.fake_brain import FakeBrain
 from tests.helpers.fake_openrouter import FakeOpenRouter
 from tests.helpers.fake_transport import FakeTransport
 
-todo = pytest.mark.skipif(not os.environ.get("RUN_TODO"), reason="todo")
-
 CLOCK = "2026-12-03T00:00:00Z"
 RUN_FILES = (
     "run.json", "load.json", "stored-rows.json", "verified-map.json", "capture.json",
