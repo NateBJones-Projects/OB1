@@ -51,3 +51,13 @@ def test_U24_unauthorized_tools_list_stops_with_rows_not_loaded():
     assert stop.value.rows_loaded is False
     assert "-32001" in stop.value.reason
     assert wrong_key not in stop.value.reason
+
+
+def test_U25_search_sends_only_query_holding_the_question_unchanged():
+    question = "What  did we decide about\tthe delivery window? é"
+    client, transport, _ = make()
+    client.call_tool("search", {"query": question})
+    (request,) = transport.requests
+    message = request.json()
+    assert message["method"] == "tools/call"
+    assert message["params"] == {"name": "search", "arguments": {"query": question}}

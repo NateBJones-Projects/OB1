@@ -35,7 +35,7 @@ class McpClient:
         return [tool["name"] for tool in message["result"]["tools"]]
 
     def call_tool(self, name, arguments) -> ToolOutcome:
-        raise NotImplementedError("McpClient.call_tool")
+        self._post("tools/call", {"name": name, "arguments": arguments})
 
 
 def _decode(response):
