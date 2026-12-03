@@ -646,3 +646,28 @@ def test_U121_a_scorer_rejection_stops_the_run_and_writes_no_report(tmp_path):
     assert run_json["status"] == "stopped"
     assert "Observation version or fixture fingerprints differ from v1." in run_json["stop_reason"]
     assert not (world.run_dir / "report.json").exists()
+
+
+def test_U122_run_json_is_rewritten_once_at_the_end_as_complete_with_the_measured_dimensions(tmp_path, monkeypatch):
+    world = World(tmp_path, brain=FakeBrain(dimensions=384))
+    writes = []
+    real_write_text = pathlib.Path.write_text
+
+    def counting_write_text(self, data, *args, **kwargs):
+        if self.name == "run.json":
+            writes.append(json.loads(data))
+        return real_write_text(self, data, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "write_text", counting_write_text)
+
+    code = world.run()
+
+    assert code == 0
+    assert len(writes) == 2
+    assert world.json("run.json") == {
+        **writes[0],
+        "finished_at": CLOCK,
+        "status": "complete",
+        "stop_reason": None,
+        "embedding_dimensions": 384,
+    }
