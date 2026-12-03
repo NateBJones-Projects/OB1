@@ -1,0 +1,52 @@
+import json
+
+import pytest
+
+from harness import ops
+from harness.types import Credentials, Stop
+from tests.helpers import env
+
+IDENTIFIER = env.PROJECT_REF
+
+
+class FakeRest:
+    """In-test stand-in for RestClient: same method names, records calls."""
+
+    def __init__(self, counts=(0,), identifier=IDENTIFIER):
+        self._counts = list(counts)
+        self._identifier = identifier
+        self.calls = []
+
+    def identifier(self):
+        self.calls.append(("identifier",))
+        return self._identifier
+
+    def count(self):
+        self.calls.append(("count",))
+        if len(self._counts) > 1:
+            return self._counts.pop(0)
+        return self._counts[0]
+
+    def delete_ids(self, ids):
+        self.calls.append(("delete_ids", list(ids)))
+
+    def delete_all(self):
+        self.calls.append(("delete_all",))
+
+
+def _write_map(run_dir, n=19):
+    entries = [
+        {"fixture_id": "f%02d" % i, "backend_id": "id-%02d" % i, "text_sha256": "0" * 64}
+        for i in range(n)
+    ]
+    (run_dir / "verified-map.json").write_text(json.dumps(entries), encoding="utf-8")
+    return entries
+
+
+def test_U69_cleanup_deletes_exactly_the_maps_backend_ids_in_one_call(tmp_path):
+    entries = _write_map(tmp_path)
+    rest = FakeRest(counts=(0,))
+    ops.cleanup(tmp_path, rest)
+    deletes = [call for call in rest.calls if call[0] in ("delete_ids", "delete_all")]
+    assert deletes == [("delete_ids", [e["backend_id"] for e in entries])]
+    assert len(deletes[0][1]) == 19

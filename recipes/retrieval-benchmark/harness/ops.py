@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import List
+
+from .types import Stop
 
 
 def cleanup(run_dir, rest) -> None:
-    raise NotImplementedError("ops.cleanup")
+    entries = json.loads((Path(run_dir) / "verified-map.json").read_text(encoding="utf-8"))
+    rest.delete_ids([entry["backend_id"] for entry in entries])
 
 
 def wipe(rest, read_line, write) -> None:
