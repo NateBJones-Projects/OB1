@@ -34,3 +34,12 @@ def test_U34_jwt_key_is_sent_as_apikey_and_bearer():
     (request,) = transport.requests
     assert request.header("apikey") == env.JWT_LIKE
     assert request.header("authorization") == "Bearer " + env.JWT_LIKE
+
+
+def test_U35_non_jwt_key_is_sent_only_as_apikey():
+    key = "sb_secret_test0001"
+    client, transport, _ = make(key=key)
+    client.count()
+    (request,) = transport.requests
+    assert request.header("apikey") == key
+    assert request.header("authorization") is None
