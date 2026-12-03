@@ -474,3 +474,14 @@ def test_U110_a_repeated_returned_id_within_a_case_stops_before_observations(tmp
     code = world.run()
 
     assert_stopped_before_observations(world, code, ["c-exact", world.brain.backend_id_for_fixture("r-weather"), "more than once"])
+
+
+def test_U111_a_case_with_ten_returned_rows_is_accepted(tmp_path):
+    ten = [record["id"] for record in paths.corpus()[:10]]
+    target = question_text("c-exact")
+    world = World(tmp_path, brain=FakeBrain(search_results={target: ten}))
+
+    world.run()
+
+    asked = next(i for i in consumer_inputs(world) if i["question"] == target)
+    assert asked["evidence"] == [record["text"] for record in paths.corpus()[:10]]
