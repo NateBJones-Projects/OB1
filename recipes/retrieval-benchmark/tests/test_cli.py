@@ -76,3 +76,20 @@ def test_U127_a_missing_required_run_flag_exits_2_before_any_network_call(tmp_pa
         assert code == 2, flag
         assert cli.transport.requests == [], flag
         assert not cli.run_dir.exists(), flag
+
+
+def test_U129_consumer_settings_default_to_max_tokens_32_and_are_merged_into_the_request(tmp_path):
+    first = Cli(tmp_path)
+    (tmp_path / "second").mkdir()
+    second = Cli(tmp_path / "second")
+
+    assert first.run() == 0, first.err.getvalue()
+    assert second.run(**{"--consumer-settings": '{"max_tokens": 8, "temperature": 0}'}) == 0, second.err.getvalue()
+
+    for call in first.router.calls:
+        assert sorted(call) == ["max_tokens", "messages", "model"] and call["max_tokens"] == 32
+    for call in second.router.calls:
+        assert call["max_tokens"] == 8 and call["temperature"] == 0
+    assert json.loads((first.run_dir / "run.json").read_text(encoding="utf-8"))["consumer_settings"] == {"max_tokens": 32}
+    assert json.loads((second.run_dir / "run.json").read_text(encoding="utf-8"))["consumer_settings"] == {
+        "max_tokens": 8, "temperature": 0}

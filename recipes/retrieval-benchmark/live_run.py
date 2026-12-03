@@ -6,7 +6,22 @@ Run from this folder: python3 -B live_run.py <run|cleanup|wipe|scan> ...
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import subprocess
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from harness import pipeline
+from harness.consumer import Consumer
+from harness.http import urllib_transport
+from harness.mcp import McpClient
+from harness.rest import RestClient
+from harness.settings import load_credentials
+
+FOLDER = Path(__file__).resolve().parent
 
 
 class _Usage(Exception):
@@ -27,6 +42,7 @@ def _parser():
     run.add_argument("--backend-revision", required=True)
     run.add_argument("--embedding-model", required=True)
     run.add_argument("--consumer-model", required=True)
+    run.add_argument("--consumer-settings", default='{"max_tokens": 32}')
     for name in ("cleanup", "wipe", "scan"):
         commands.add_parser(name)
     return parser
@@ -37,11 +53,40 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
     """Parse argv and dispatch. Every keyword is injectable for tests; None means the real thing."""
     err = sys.stderr if err is None else err
     try:
-        _parser().parse_args(argv)
+        args = _parser().parse_args(argv)
     except _Usage as usage:
         err.write("usage error: %s\n" % usage)
         return 2
-    raise NotImplementedError("live_run.main")
+    environ = os.environ if environ is None else environ
+    transport = urllib_transport if transport is None else transport
+    credentials = load_credentials(environ, None)
+    timeout = 60.0
+    options = pipeline.Options(
+        run_dir=Path(args.run_dir),
+        target=args.target,
+        backend_revision=args.backend_revision,
+        embedding_model=args.embedding_model,
+        consumer_model=args.consumer_model,
+        consumer_settings=json.loads(args.consumer_settings),
+        timeout=timeout,
+        folder=FOLDER,
+        python=sys.executable,
+        mcp_host=urlsplit(credentials.mcp_url).hostname,
+    )
+    deps = pipeline.Deps(
+        mcp=McpClient(credentials.mcp_url, credentials.mcp_key, transport, timeout),
+        rest=RestClient(credentials.supabase_url, credentials.service_role_key, transport, timeout),
+        consumer=Consumer(credentials.openrouter_key, options.consumer_model, options.consumer_settings,
+                          transport, timeout),
+        clock=clock or _utc_now,
+        run_child=run_child or subprocess.run,
+        err=err,
+    )
+    return pipeline.run(options, deps)
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 if __name__ == "__main__":
