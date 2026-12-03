@@ -111,7 +111,6 @@ def world(tmp_path):
     return Harness(tmp_path)
 
 
-@todo
 def test_A4_one_run_takes_an_empty_brain_to_scorable_observations(world):
     code = world.run()
 
