@@ -69,3 +69,10 @@ def test_U26_json_rpc_error_reply_gives_ok_false_with_error_kept():
     outcome = client.call_tool("search", {"query": question})
     assert (outcome.ok, outcome.text, outcome.is_error) == (False, None, None)
     assert "Internal error" in outcome.error
+
+
+def test_U27_is_error_result_gives_ok_false_with_text_kept():
+    question = "q-iserror"
+    client, _, _ = make(FakeBrain(search_failures={question: "isError"}))
+    outcome = client.call_tool("search", {"query": question})
+    assert (outcome.ok, outcome.is_error, outcome.text) == (False, True, "Search error: match failed")

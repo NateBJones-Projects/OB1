@@ -38,6 +38,10 @@ class McpClient:
         message = _decode(self._post("tools/call", {"name": name, "arguments": arguments}))
         if "error" in message:
             return ToolOutcome(False, None, None, json.dumps(message["error"]))
+        result = message["result"]
+        text = "".join(part.get("text", "") for part in result.get("content", []))
+        if result.get("isError"):
+            return ToolOutcome(False, text, True, None)
 
 
 def _decode(response):
