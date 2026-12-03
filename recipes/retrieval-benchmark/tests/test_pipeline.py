@@ -494,3 +494,15 @@ def test_U112_a_case_with_eleven_returned_rows_stops_before_observations(tmp_pat
     code = world.run()
 
     assert_stopped_before_observations(world, code, ["c-exact", "11"])
+
+
+def test_U114_a_label_that_is_not_exact_stops_before_observations_and_keeps_the_reply(tmp_path):
+    target = question_text("c-paraphrase")
+    world = World(tmp_path, router=FakeOpenRouter(replies={target: "Supported."}))
+
+    code = world.run()
+
+    assert_stopped_before_observations(world, code, ["c-paraphrase"])
+    kept = next(c for c in world.json("consumer.json")["cases"] if c["case_id"] == "c-paraphrase")
+    assert kept["reply_text"] == "Supported."
+    assert kept.get("label") is None

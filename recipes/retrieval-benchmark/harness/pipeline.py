@@ -116,9 +116,15 @@ def run(options, deps) -> int:
                     raise Stop("case %s returned %s more than once" % (case["case_id"], backend_id), True)
                 seen.add(backend_id)
         texts = {row["id"]: row["content"] for row in exported}
+        decided = []
         for case, question in zip(cases, _fixture(options, "questions.json")):
             if case["outcome"] == "ok":
-                deps.consumer.decide(question["question"], [texts[i] for i in case["returned_ids"]])
+                reply = deps.consumer.decide(question["question"], [texts[i] for i in case["returned_ids"]])
+                decided.append({"case_id": case["case_id"], "reply_text": reply.reply_text, "label": reply.label})
+        _write_json(options.run_dir / "consumer.json", {"cases": decided})
+        for entry in decided:
+            if entry["label"] is None:
+                raise Stop("case %s: the consumer reply was not an exact label" % entry["case_id"], True)
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)
