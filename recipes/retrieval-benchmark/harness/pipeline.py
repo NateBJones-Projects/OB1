@@ -65,7 +65,9 @@ def run(options, deps) -> int:
         if held > 0:
             raise Stop("the brain already holds %d thought(s); the run needs an empty brain" % held)
         for record in _fixture(options, "corpus.json"):
-            deps.mcp.call_tool("capture_thought", {"content": record["text"]})
+            outcome = deps.mcp.call_tool("capture_thought", {"content": record["text"]})
+            if not outcome.ok:
+                raise Stop("capture_thought failed for %s: %s" % (record["id"], outcome.error or outcome.text), True)
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)

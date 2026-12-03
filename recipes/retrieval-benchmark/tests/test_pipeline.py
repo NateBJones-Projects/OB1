@@ -201,3 +201,16 @@ def test_U91_a_brain_that_already_holds_rows_stops_with_no_capture_thought_sent(
     assert captured_texts(world) == []
     assert len(world.brain.rows) == 3
     assert "3" in world.json("run.json")["stop_reason"]
+
+
+def test_U94_a_failed_capture_stops_the_load_at_that_record(tmp_path):
+    corpus = paths.corpus()
+    world = World(tmp_path, brain=FakeBrain(capture_failures={corpus[5]["text"]}))
+
+    code = world.run()
+
+    assert code == 1
+    assert captured_texts(world) == [record["text"] for record in corpus[:6]]
+    run_json = world.json("run.json")
+    assert run_json["status"] == "stopped"
+    assert corpus[5]["id"] in run_json["stop_reason"]
