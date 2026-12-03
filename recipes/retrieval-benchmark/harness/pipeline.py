@@ -68,6 +68,9 @@ def run(options, deps) -> int:
             outcome = deps.mcp.call_tool("capture_thought", {"content": record["text"]})
             if not outcome.ok:
                 raise Stop("capture_thought failed for %s: %s" % (record["id"], outcome.error or outcome.text), True)
+        exported = deps.rest.export()
+        (options.run_dir / "stored-rows.json").write_text(
+            json.dumps(exported, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)

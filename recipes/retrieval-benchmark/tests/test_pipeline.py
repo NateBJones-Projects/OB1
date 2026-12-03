@@ -214,3 +214,14 @@ def test_U94_a_failed_capture_stops_the_load_at_that_record(tmp_path):
     run_json = world.json("run.json")
     assert run_json["status"] == "stopped"
     assert corpus[5]["id"] in run_json["stop_reason"]
+
+
+def test_U95_stored_rows_holds_the_rest_export_as_utf8_json_unchanged(tmp_path):
+    world = World(tmp_path, brain=FakeBrain(store_transform=lambda text: text + " caf\u00e9 \u2014 \"quoted\""))
+
+    world.run()
+
+    raw = (world.run_dir / "stored-rows.json").read_bytes()
+    expected = [{"id": row["id"], "content": row["content"]} for row in world.brain.rows]
+    assert len(expected) == 19
+    assert json.loads(raw.decode("utf-8")) == expected
