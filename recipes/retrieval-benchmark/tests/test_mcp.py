@@ -36,3 +36,8 @@ def test_U21_each_call_is_one_json_rpc_post_with_key_and_accept():
 def test_U22_list_tools_returns_names_from_plain_json_reply():
     client, _, _ = make(FakeBrain(tools=["search", "capture_thought"]))
     assert client.list_tools() == ["search", "capture_thought"]
+
+
+def test_U23_sse_data_lines_are_read_like_plain_json():
+    client, _, _ = make(FakeBrain(tools=["search", "capture_thought"], sse=True))
+    assert client.list_tools() == ["search", "capture_thought"]

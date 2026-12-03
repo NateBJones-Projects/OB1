@@ -28,8 +28,17 @@ class McpClient:
         return self.transport("POST", self.url, headers, body, self.timeout)
 
     def list_tools(self) -> List[str]:
-        message = json.loads(self._post("tools/list", {}).body.decode("utf-8"))
+        message = _decode(self._post("tools/list", {}))
         return [tool["name"] for tool in message["result"]["tools"]]
 
     def call_tool(self, name, arguments) -> ToolOutcome:
         raise NotImplementedError("McpClient.call_tool")
+
+
+def _decode(response):
+    """The JSON-RPC message in a plain JSON body or in SSE data lines."""
+    text = response.body.decode("utf-8")
+    if text.lstrip().startswith("{"):
+        return json.loads(text)
+    data = [line[5:].strip() for line in text.splitlines() if line.startswith("data:")]
+    return json.loads("\n".join(data))
