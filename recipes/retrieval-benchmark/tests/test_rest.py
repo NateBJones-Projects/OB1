@@ -94,3 +94,10 @@ def test_U41_delete_ids_sends_an_in_filter_naming_exactly_those_ids():
     assert request.path == THOUGHTS
     assert request.query == [("id", "in.(%s,%s)" % (drop_a, drop_b))]
     assert [row["id"] for row in brain.rows] == [keep]
+
+
+def test_U42_delete_ids_with_no_ids_raises_without_sending_a_request():
+    client, transport, _ = make()
+    with pytest.raises(ValueError):
+        client.delete_ids([])
+    assert transport.requests == []

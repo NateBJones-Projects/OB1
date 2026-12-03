@@ -43,6 +43,8 @@ class RestClient:
         return len(vector)
 
     def delete_ids(self, ids) -> None:
+        if not ids:
+            raise ValueError("delete_ids needs at least one id")
         self._send("DELETE", "id=in.(%s)" % ",".join(ids))
 
     def delete_all(self) -> None:
