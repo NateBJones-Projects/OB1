@@ -100,3 +100,9 @@ def test_U52_content_exactly_supported_gives_label_supported():
 def test_U53_content_exactly_insufficient_evidence_gives_that_label():
     assert reply_for("insufficient_evidence") == ConsumerReply(
         "insufficient_evidence", "insufficient_evidence", SERVED_MODEL, PROVIDER, USAGE, None)
+
+
+def test_U54_leading_space_content_gives_no_label_and_keeps_the_reply():
+    content = " supported"
+    assert reply_for(content) == ConsumerReply(None, content, SERVED_MODEL, PROVIDER, USAGE, None)
+
