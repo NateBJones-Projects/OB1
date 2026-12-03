@@ -61,3 +61,11 @@ def test_U25_search_sends_only_query_holding_the_question_unchanged():
     message = request.json()
     assert message["method"] == "tools/call"
     assert message["params"] == {"name": "search", "arguments": {"query": question}}
+
+
+def test_U26_json_rpc_error_reply_gives_ok_false_with_error_kept():
+    question = "q-jsonrpc"
+    client, _, _ = make(FakeBrain(search_failures={question: "jsonrpc"}))
+    outcome = client.call_tool("search", {"query": question})
+    assert (outcome.ok, outcome.text, outcome.is_error) == (False, None, None)
+    assert "Internal error" in outcome.error
