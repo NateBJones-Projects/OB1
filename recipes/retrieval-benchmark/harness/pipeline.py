@@ -70,7 +70,7 @@ def run(options, deps) -> int:
             outcome = deps.mcp.call_tool("capture_thought", {"content": record["text"]})
             if not outcome.ok:
                 raise Stop("capture_thought failed for %s: %s" % (record["id"], outcome.error or outcome.text), True)
-        exported = deps.rest.export()
+        exported = _guard("Supabase export", deps.rest.export, True)
         stored = options.run_dir / "stored-rows.json"
         stored.write_text(json.dumps(exported, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         verified = deps.run_child(
@@ -164,7 +164,7 @@ def run(options, deps) -> int:
         if scored.returncode != 0:
             raise Stop("score.py rejected the observations: %s" % _last_line(scored.stderr), True)
         (options.run_dir / "report.json").write_text(scored.stdout, encoding="utf-8")
-        dimensions = deps.rest.embedding_dimensions()
+        dimensions = _guard("Supabase embedding read", deps.rest.embedding_dimensions, True)
         meta.update(finished_at=deps.clock(), status="complete", stop_reason=None, embedding_dimensions=dimensions)
         _write_json(options.run_dir / "run.json", meta)
         report = json.loads(scored.stdout)
@@ -181,14 +181,18 @@ def run(options, deps) -> int:
     return 1
 
 
-def _guard(step, call):
+def _guard(step, call, rows_loaded=False):
     """Run one network step; a transport failure or an unreadable answer becomes a Stop."""
     try:
         return call()
+    except Stop as stop:
+        if rows_loaded and not stop.rows_loaded:
+            raise Stop(stop.reason, True) from None
+        raise
     except TransportError as err:
-        raise Stop("%s failed: %s" % (step, err))
+        raise Stop("%s failed: %s" % (step, err), rows_loaded) from None
     except (ValueError, KeyError, TypeError):
-        raise Stop("%s returned an answer that could not be read" % step)
+        raise Stop("%s returned an answer that could not be read" % step, rows_loaded) from None
 
 
 _HEADLINE = ("recall_at_5", "recall_at_10", "insufficient_evidence_accuracy", "decision_accuracy")

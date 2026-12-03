@@ -757,3 +757,30 @@ def test_U125_every_stop_after_loading_says_the_rows_remain_and_names_wipe(tmp_p
         lines = world.err.getvalue().splitlines()
         assert len(lines) == 1, name
         assert "remain" in lines[0] and "wipe" in lines[0], name
+
+
+def test_U138_a_rest_or_transport_failure_after_loading_stops_and_says_the_rows_remain(tmp_path):
+    rest_url = env.SUPABASE_URL + "/rest/v1/thoughts"
+    server_error = lambda request: Response(500, {}, b'{"message": "boom"}')
+    for select in ("id,content", "embedding"):
+        for label, handler in (("http", server_error), ("transport", refuse)):
+            name = "%s-%s" % (select.split(",")[0], label)
+            folder = tmp_path / name
+            folder.mkdir()
+            world = World(folder)
+            brain_handler = world.brain._rest
+
+            def failing(request, select=select, handler=handler, brain_handler=brain_handler):
+                if dict(request.query).get("select") == select:
+                    return handler(request)
+                return brain_handler(request)
+
+            world.override("GET", rest_url, failing)
+
+            code = world.run()
+
+            assert code == 1, name
+            assert world.json("run.json")["status"] == "stopped", name
+            lines = world.err.getvalue().splitlines()
+            assert len(lines) == 1 and "remain" in lines[0] and "wipe" in lines[0], name
+            assert world.transport.sent("DELETE") == [], name
