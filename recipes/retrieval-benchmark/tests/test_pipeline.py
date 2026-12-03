@@ -588,3 +588,16 @@ def test_U118_provenance_is_observed_rankings_with_the_revision_and_exact_byte_d
         "capture_sha256": sha256_of(world.run_dir / "capture.json"),
         "mapping_sha256": sha256_of(world.run_dir / "verified-map.json"),
     }
+
+
+def test_U119_ok_cases_list_fixture_ids_without_scores_and_error_cases_are_empty(tmp_path):
+    world = World(tmp_path, brain=FakeBrain(search_failures={question_text("c-exact"): "isError"}))
+
+    world.run()
+
+    contract = paths.contract_cases()
+    for case in world.json("observations.json")["cases"]:
+        if case["case_id"] == "c-exact":
+            assert case == {"case_id": "c-exact", "status": "error", "results": [], "reported_outcome": None}
+        else:
+            assert case == contract[case["case_id"]], case["case_id"]

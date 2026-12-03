@@ -104,7 +104,8 @@ def run(options, deps) -> int:
             "cases": cases,
         }
         _write_json(options.run_dir / "capture.json", capture)
-        mapped = {entry["backend_id"] for entry in json.loads((options.run_dir / "verified-map.json").read_text(encoding="utf-8"))}
+        mapping = json.loads((options.run_dir / "verified-map.json").read_text(encoding="utf-8"))
+        mapped = {entry["backend_id"] for entry in mapping}
         for case in cases:
             seen = set()
             if len(case["returned_ids"]) > 10:
@@ -140,6 +141,8 @@ def run(options, deps) -> int:
         for entry in decided:
             if "skipped_reason" not in entry and "label" not in entry:
                 raise Stop("case %s: the consumer reply was not an exact label" % entry["case_id"], True)
+        fixture_ids = {entry["backend_id"]: entry["fixture_id"] for entry in mapping}
+        labels = {entry["case_id"]: entry.get("label") for entry in decided}
         _write_json(options.run_dir / "observations.json", {
             "schema_version": 1,
             "suite_fingerprints": _fixture(options, "contract-observations.json")["suite_fingerprints"],
@@ -150,7 +153,7 @@ def run(options, deps) -> int:
                 "capture_sha256": _sha256(options.run_dir / "capture.json"),
                 "mapping_sha256": _sha256(options.run_dir / "verified-map.json"),
             },
-            "cases": [{"case_id": case["case_id"]} for case in cases],
+            "cases": [_observed(case, labels, fixture_ids) for case in cases],
         })
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
@@ -166,6 +169,17 @@ def _guard(step, call):
         raise Stop("%s failed: %s" % (step, err))
     except (ValueError, KeyError, TypeError):
         raise Stop("%s returned an answer that could not be read" % step)
+
+
+def _observed(case, labels, fixture_ids):
+    if case["outcome"] != "ok":
+        return {"case_id": case["case_id"], "status": "error", "results": [], "reported_outcome": None}
+    return {
+        "case_id": case["case_id"],
+        "status": "ok",
+        "results": [{"record_id": fixture_ids[i]} for i in case["returned_ids"]],
+        "reported_outcome": labels[case["case_id"]],
+    }
 
 
 def _sha256(path):
