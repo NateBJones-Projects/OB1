@@ -85,3 +85,13 @@ def test_U51_empty_evidence_is_sent_as_an_empty_list():
     user = chat_requests(transport)[0].json()["messages"][1]["content"]
     assert json.loads(user) == {"question": QUESTION, "evidence": []}
     assert user == json.dumps({"question": QUESTION, "evidence": []}, ensure_ascii=False)
+
+
+def reply_for(content):
+    router = FakeOpenRouter(replies={QUESTION: content})
+    consumer_, _, _ = make(router=router)
+    return consumer_.decide(QUESTION, ["e"])
+
+
+def test_U52_content_exactly_supported_gives_label_supported():
+    assert reply_for("supported") == ConsumerReply("supported", "supported", SERVED_MODEL, PROVIDER, USAGE, None)

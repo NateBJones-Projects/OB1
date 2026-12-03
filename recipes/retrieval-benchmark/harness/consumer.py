@@ -42,4 +42,8 @@ class Consumer:
             {"role": "user", "content": user},
         ]
         headers = {"authorization": "Bearer " + self.api_key, "content-type": "application/json"}
-        self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)
+        response = self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)
+        answer = json.loads(response.body.decode("utf-8"))
+        content = answer["choices"][0]["message"]["content"]
+        label = "supported" if content == "supported" else None
+        return ConsumerReply(label, content, answer.get("model"), answer.get("provider"), answer.get("usage"), None)
