@@ -244,7 +244,6 @@ def test_A13_cleanup_deletes_exactly_the_mapped_rows(world):
     assert world.brain.rows == []
 
 
-@todo
 def test_A14_wipe_deletes_only_after_the_exact_identifier_is_typed(tmp_path):
     brain = FakeBrain()
     brain.add_rows(5)
