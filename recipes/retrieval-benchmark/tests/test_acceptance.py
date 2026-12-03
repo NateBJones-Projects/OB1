@@ -124,7 +124,6 @@ def test_A4_one_run_takes_an_empty_brain_to_scorable_observations(world):
     assert json.loads(scored.stdout)["provenance"]["kind"] == "observed_rankings"
 
 
-@todo
 def test_A5_a_brain_that_already_holds_rows_is_refused_before_writing(tmp_path):
     brain = FakeBrain()
     brain.add_rows(3)
