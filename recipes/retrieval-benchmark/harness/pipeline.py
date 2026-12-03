@@ -104,6 +104,11 @@ def run(options, deps) -> int:
             "cases": cases,
         }
         _write_json(options.run_dir / "capture.json", capture)
+        mapped = {entry["backend_id"] for entry in json.loads((options.run_dir / "verified-map.json").read_text(encoding="utf-8"))}
+        for case in cases:
+            for backend_id in case["returned_ids"]:
+                if backend_id not in mapped:
+                    raise Stop("case %s returned %s, which is not in the verified map" % (case["case_id"], backend_id), True)
         texts = {row["id"]: row["content"] for row in exported}
         for case, question in zip(cases, _fixture(options, "questions.json")):
             if case["outcome"] == "ok":

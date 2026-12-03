@@ -445,3 +445,24 @@ def test_U107_the_evidence_is_the_stored_texts_of_the_returned_ids_in_returned_o
     for question in paths.questions():
         ranking = paths.contract_cases()[question["case_id"]]["results"]
         assert by_question[question["question"]] == [fixture_text(r["record_id"]) for r in ranking], question["case_id"]
+
+
+UNKNOWN_ID = "00000000-0000-4000-8000-00000000dead"
+
+
+def assert_stopped_before_observations(world, code, mentions):
+    assert code == 1
+    assert not (world.run_dir / "observations.json").exists()
+    assert (world.run_dir / "capture.json").exists()
+    run_json = world.json("run.json")
+    assert run_json["status"] == "stopped"
+    for text in mentions:
+        assert text in run_json["stop_reason"]
+
+
+def test_U109_an_unknown_returned_id_stops_before_observations(tmp_path):
+    world = World(tmp_path, brain=FakeBrain(search_results={question_text("c-exact"): [UNKNOWN_ID]}))
+
+    code = world.run()
+
+    assert_stopped_before_observations(world, code, ["c-exact", UNKNOWN_ID])
