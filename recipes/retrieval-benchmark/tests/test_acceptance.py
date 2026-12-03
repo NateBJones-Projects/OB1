@@ -228,7 +228,6 @@ def test_A12_a_completed_run_directory_holds_every_artifact_with_matching_digest
     }
 
 
-@todo
 def test_A13_cleanup_deletes_exactly_the_mapped_rows(world):
     assert world.run() == 0, world.err.getvalue()
     mapped = {row["backend_id"] for row in world.json("verified-map.json")}
