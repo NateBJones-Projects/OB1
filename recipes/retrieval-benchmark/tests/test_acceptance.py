@@ -158,7 +158,6 @@ def test_A6_a_failed_search_is_an_error_case_and_the_rest_still_run(tmp_path):
     assert len(others) == 9 and all(c["status"] == "ok" for c in others)
 
 
-@todo
 def test_A7_an_empty_search_is_ok_and_the_consumer_is_still_asked(tmp_path):
     empty = question("c-missing")
     brain = FakeBrain(search_results={empty: []})
