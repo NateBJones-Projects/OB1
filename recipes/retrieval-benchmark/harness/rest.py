@@ -28,7 +28,8 @@ class RestClient:
         return parts.netloc
 
     def count(self) -> int:
-        self._send("HEAD", "select=id")
+        response = self._send("HEAD", "select=id", {"prefer": "count=exact"})
+        return int(response.headers["content-range"].split("/")[1])
 
     def export(self) -> List[dict]:
         raise NotImplementedError("RestClient.export")
