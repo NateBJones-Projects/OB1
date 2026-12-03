@@ -9,12 +9,12 @@ import sys
 
 from harness import pipeline
 from harness.types import Response
-from harness.consumer import Consumer
+from harness.consumer import PROMPT_TEXT, Consumer
 from harness.mcp import McpClient
 from harness.rest import RestClient
 from tests.helpers import env, paths
 from tests.helpers.fake_brain import FakeBrain
-from tests.helpers.fake_openrouter import FakeOpenRouter
+from tests.helpers.fake_openrouter import PROVIDER, SERVED_MODEL, USAGE, FakeOpenRouter
 from tests.helpers.fake_transport import FakeTransport, json_response, refuse
 
 CLOCK = "2026-12-03T00:00:00Z"
@@ -506,3 +506,37 @@ def test_U114_a_label_that_is_not_exact_stops_before_observations_and_keeps_the_
     kept = next(c for c in world.json("consumer.json")["cases"] if c["case_id"] == "c-paraphrase")
     assert kept["reply_text"] == "Supported."
     assert kept.get("label") is None
+
+
+def test_U116_consumer_json_holds_the_consumer_prompt_and_each_case_record(tmp_path):
+    skipped = question_text("c-exact")
+    refused = question_text("c-paraphrase")
+    world = World(tmp_path,
+                  brain=FakeBrain(search_failures={skipped: "isError"}),
+                  router=FakeOpenRouter(errors={refused: (500, {"error": {"message": "upstream exploded"}})}))
+
+    world.run()
+
+    record = world.json("consumer.json")
+    cases = record.pop("cases")
+    assert record == {
+        "consumer": {"provider": "openrouter", "model_requested": env.CONSUMER_MODEL,
+                     "settings": {"max_tokens": 32}},
+        "prompt_version": "ob1-consumer-v1",
+        "prompt_sha256": hashlib.sha256(PROMPT_TEXT.encode("utf-8")).hexdigest(),
+    }
+    expected = []
+    for q in paths.questions():
+        ranking = paths.contract_cases()[q["case_id"]]["results"]
+        if q["case_id"] == "c-exact":
+            expected.append({"case_id": "c-exact", "skipped_reason": "search_error"})
+            continue
+        entry = {"case_id": q["case_id"],
+                 "input": {"question": q["question"], "evidence": [fixture_text(r["record_id"]) for r in ranking]}}
+        if q["case_id"] == "c-paraphrase":
+            entry["error_message"] = "upstream exploded"
+        else:
+            label = world.router.replies[q["question"]]
+            entry.update(reply_text=label, served_model=SERVED_MODEL, provider=PROVIDER, usage=USAGE, label=label)
+        expected.append(entry)
+    assert cases == expected

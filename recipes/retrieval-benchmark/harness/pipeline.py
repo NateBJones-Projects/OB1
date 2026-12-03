@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .consumer import PROMPT_VERSION
+from .consumer import PROMPT_TEXT, PROMPT_VERSION
 from .types import Stop, TransportError
 
 HARNESS_VERSION = "1"
@@ -118,12 +118,27 @@ def run(options, deps) -> int:
         texts = {row["id"]: row["content"] for row in exported}
         decided = []
         for case, question in zip(cases, _fixture(options, "questions.json")):
-            if case["outcome"] == "ok":
-                reply = deps.consumer.decide(question["question"], [texts[i] for i in case["returned_ids"]])
-                decided.append({"case_id": case["case_id"], "reply_text": reply.reply_text, "label": reply.label})
-        _write_json(options.run_dir / "consumer.json", {"cases": decided})
+            if case["outcome"] != "ok":
+                decided.append({"case_id": case["case_id"], "skipped_reason": "search_error"})
+                continue
+            evidence = [texts[i] for i in case["returned_ids"]]
+            reply = deps.consumer.decide(question["question"], evidence)
+            entry = {"case_id": case["case_id"], "input": {"question": question["question"], "evidence": evidence}}
+            for name, value in (("reply_text", reply.reply_text), ("served_model", reply.served_model),
+                                ("provider", reply.provider), ("usage", reply.usage),
+                                ("error_message", reply.error_message), ("label", reply.label)):
+                if value is not None:
+                    entry[name] = value
+            decided.append(entry)
+        _write_json(options.run_dir / "consumer.json", {
+            "consumer": {"provider": "openrouter", "model_requested": options.consumer_model,
+                         "settings": options.consumer_settings},
+            "prompt_version": PROMPT_VERSION,
+            "prompt_sha256": hashlib.sha256(PROMPT_TEXT.encode("utf-8")).hexdigest(),
+            "cases": decided,
+        })
         for entry in decided:
-            if entry["label"] is None:
+            if "skipped_reason" not in entry and "label" not in entry:
                 raise Stop("case %s: the consumer reply was not an exact label" % entry["case_id"], True)
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
