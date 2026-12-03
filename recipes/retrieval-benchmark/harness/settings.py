@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 from .types import Credentials, Stop
 
@@ -13,6 +14,8 @@ _FIELDS = (
     ("SUPABASE_SERVICE_ROLE_KEY", "service_role_key"),
     ("OPENROUTER_API_KEY", "openrouter_key"),
 )
+
+_REVISION = re.compile(r"[0-9a-f]{40}")
 
 
 def _read_env_file(path):
@@ -37,6 +40,6 @@ def load_credentials(environ, env_file) -> Credentials:
 
 
 def validate_revision(value) -> str:
-    if len(value) != 40:
+    if not isinstance(value, str) or not _REVISION.fullmatch(value):
         raise Stop("backend revision must be exactly 40 lowercase hex characters")
     return value

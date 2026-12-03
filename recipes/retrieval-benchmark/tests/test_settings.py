@@ -65,3 +65,8 @@ def test_U67_revision_of_39_or_41_characters_is_rejected():
     for bad in (env.REVISION[:39], env.REVISION + "a"):
         with pytest.raises(Stop):
             settings.validate_revision(bad)
+
+
+def test_U68_revision_with_uppercase_hex_is_rejected():
+    with pytest.raises(Stop):
+        settings.validate_revision(env.REVISION.replace("abcdef", "ABCDEF"))
