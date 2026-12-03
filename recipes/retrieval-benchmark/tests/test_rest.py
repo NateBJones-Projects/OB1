@@ -21,3 +21,8 @@ def make(url=env.SUPABASE_URL, key=env.SERVICE_ROLE_KEY, brain=None, timeout=9):
 def test_U32_identifier_is_the_project_ref_for_a_supabase_co_url():
     client, _, _ = make()
     assert client.identifier() == env.PROJECT_REF
+
+
+def test_U33_identifier_is_host_and_port_for_any_other_url():
+    client, _, _ = make(url=env.SELFHOSTED_URL)
+    assert client.identifier() == "10.0.0.5:8000"

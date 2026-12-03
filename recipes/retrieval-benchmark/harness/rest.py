@@ -14,7 +14,10 @@ class RestClient:
         self.timeout = timeout
 
     def identifier(self) -> str:
-        return urlsplit(self.supabase_url).hostname.split(".")[0]
+        parts = urlsplit(self.supabase_url)
+        if parts.hostname.endswith(".supabase.co"):
+            return parts.hostname.split(".")[0]
+        return parts.netloc
 
     def count(self) -> int:
         raise NotImplementedError("RestClient.count")
