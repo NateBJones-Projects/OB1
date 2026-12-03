@@ -56,4 +56,6 @@ def run(options, deps) -> int:
     }
     (options.run_dir / "run.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     deps.mcp.list_tools()
+    deps.consumer.check_key()
+    deps.rest.count()
     return 1

@@ -92,3 +92,17 @@ def test_U87_run_json_is_written_before_any_network_call(tmp_path):
         "consumer_settings": {"max_tokens": 32},
         "prompt_version": "ob1-consumer-v1",
     }
+
+
+def test_U88_preflight_runs_tools_list_then_the_key_check_then_the_count(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    first_three = [(r.method, r.url.split("?")[0]) for r in world.transport.requests[:3]]
+    assert first_three == [
+        ("POST", env.MCP_URL),
+        ("GET", env.OPENROUTER_BASE + "/key"),
+        ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts"),
+    ]
+    assert json.loads(world.transport.requests[0].body)["method"] == "tools/list"
