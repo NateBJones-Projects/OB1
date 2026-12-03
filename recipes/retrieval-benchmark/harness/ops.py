@@ -33,6 +33,10 @@ def wipe(rest, read_line, write) -> None:
         typed = typed[:-1]
     if typed != identifier:
         raise Stop("input did not match the target identifier; nothing was deleted")
+    rest.delete_all()
+    remaining = rest.count()
+    if remaining != 0:
+        raise Stop("wipe left %d thought(s) in the brain; check the service-role key and retry" % remaining)
 
 
 def scan(run_dir, credentials) -> List[str]:

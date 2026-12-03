@@ -120,3 +120,16 @@ def test_U76_wipe_with_a_leading_space_deletes_nothing_and_fails():
     with pytest.raises(Stop):
         ops.wipe(rest, lambda: " " + IDENTIFIER + "\n", lambda text: None)
     assert ("delete_all",) not in rest.calls
+
+
+def test_U77_wipe_with_the_exact_identifier_deletes_all_then_confirms_zero():
+    rest = FakeRest(counts=(5, 0))
+    ops.wipe(rest, lambda: IDENTIFIER + "\n", lambda text: None)
+    calls = [c[0] for c in rest.calls]
+    assert calls.count("delete_all") == 1
+    assert calls[-1] == "count"
+    assert calls.index("delete_all") < len(calls) - 1
+    # the confirmation is a real check: rows left after the delete are a failure
+    leftover = FakeRest(counts=(5, 2))
+    with pytest.raises(Stop):
+        ops.wipe(leftover, lambda: IDENTIFIER, lambda text: None)
