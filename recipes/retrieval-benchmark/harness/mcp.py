@@ -48,6 +48,7 @@ class McpClient:
         text = "".join(part.get("text", "") for part in result.get("content", []))
         if result.get("isError"):
             return ToolOutcome(False, text, True, None)
+        return ToolOutcome(True, text, False, None)
 
 
 def _decode(response):

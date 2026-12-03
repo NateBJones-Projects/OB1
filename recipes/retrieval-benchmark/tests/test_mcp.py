@@ -91,3 +91,10 @@ def test_U29_transport_error_gives_ok_false_with_its_message():
     client, _, _ = make(FakeBrain(search_failures={question: "transport"}))
     outcome = client.call_tool("search", {"query": question})
     assert outcome == ToolOutcome(False, None, None, "timed out")
+
+
+def test_U30_text_parsing_to_empty_results_gives_ok_true():
+    question = "q-empty"
+    client, _, _ = make(FakeBrain(search_results={question: []}))
+    outcome = client.call_tool("search", {"query": question})
+    assert outcome == ToolOutcome(True, json.dumps({"results": []}), False, None)
