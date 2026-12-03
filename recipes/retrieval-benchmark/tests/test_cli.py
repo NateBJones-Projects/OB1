@@ -118,3 +118,16 @@ def test_U130_timeout_defaults_to_60_seconds_and_reaches_every_client(tmp_path):
         hosts = {r.url.split("/")[2] for r in cli.transport.requests}
         assert hosts == {env.MCP_HOST, env.PROJECT_REF + ".supabase.co", "openrouter.ai"}
         assert {r.timeout for r in cli.transport.requests} == {expected}
+
+
+def test_U131_a_missing_credential_variable_exits_1_naming_it_before_any_network_call(tmp_path):
+    for name in ("OB1_MCP_URL", "OB1_MCP_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY"):
+        cli = Cli(tmp_path)
+
+        code = cli.main(cli.run_args(), environ=env.environ(**{name: None}))
+
+        assert code == 1, name
+        lines = cli.err.getvalue().splitlines()
+        assert len(lines) == 1 and name in lines[0], name
+        assert cli.transport.requests == [], name
+        assert not cli.run_dir.exists(), name

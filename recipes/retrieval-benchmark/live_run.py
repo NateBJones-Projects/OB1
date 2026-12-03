@@ -71,6 +71,11 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
     environ = os.environ if environ is None else environ
     transport = urllib_transport if transport is None else transport
     credentials = load_credentials(environ, None)
+    missing = _missing(credentials, ("OB1_MCP_URL", "OB1_MCP_KEY", "SUPABASE_URL",
+                                     "SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY"))
+    if missing:
+        err.write("missing environment variable: %s\n" % missing)
+        return 1
     timeout = args.timeout
     options = pipeline.Options(
         run_dir=Path(args.run_dir),
@@ -94,6 +99,23 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
         err=err,
     )
     return pipeline.run(options, deps)
+
+
+_VARIABLES = {
+    "OB1_MCP_URL": "mcp_url",
+    "OB1_MCP_KEY": "mcp_key",
+    "SUPABASE_URL": "supabase_url",
+    "SUPABASE_SERVICE_ROLE_KEY": "service_role_key",
+    "OPENROUTER_API_KEY": "openrouter_key",
+}
+
+
+def _missing(credentials, names):
+    """The first of the named variables that has no value, or None."""
+    for name in names:
+        if not getattr(credentials, _VARIABLES[name]):
+            return name
+    return None
 
 
 def _utc_now():
