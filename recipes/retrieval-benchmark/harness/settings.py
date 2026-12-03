@@ -13,8 +13,21 @@ _FIELDS = (
 )
 
 
+def _read_env_file(path):
+    values = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            name, _, value = line.partition("=")
+            values[name.strip()] = value.strip()
+    return values
+
+
 def load_credentials(environ, env_file) -> Credentials:
-    values = {field: environ.get(name) for name, field in _FIELDS}
+    from_file = _read_env_file(env_file) if env_file else {}
+    values = {field: environ.get(name, from_file.get(name)) for name, field in _FIELDS}
     return Credentials(**values)
 
 
