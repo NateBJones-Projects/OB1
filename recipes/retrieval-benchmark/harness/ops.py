@@ -44,13 +44,14 @@ def wipe(rest, read_line, write) -> None:
 
 
 def scan(run_dir, credentials) -> List[str]:
-    needles = [
-        credentials.mcp_key.encode("utf-8"),
-        credentials.service_role_key.encode("utf-8"),
-        credentials.openrouter_key.encode("utf-8"),
+    values = [
+        credentials.mcp_key,
+        credentials.service_role_key,
+        credentials.openrouter_key,
     ]
-    for value in parse_qs(urlsplit(credentials.mcp_url).query).get("key", []):
-        needles.append(value.encode("utf-8"))
+    if credentials.mcp_url:
+        values.extend(parse_qs(urlsplit(credentials.mcp_url).query).get("key", []))
+    needles = [value.encode("utf-8") for value in values if value]
     hits = []
     for path in sorted(Path(run_dir).rglob("*")):
         if path.is_file():

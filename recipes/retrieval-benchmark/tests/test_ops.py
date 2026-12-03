@@ -200,3 +200,10 @@ def test_U84_scan_on_a_clean_directory_returns_no_hit(tmp_path):
     sub.mkdir()
     (sub / "b.json").write_text('{"ok": true}', encoding="utf-8")
     assert ops.scan(tmp_path, _creds()) == []
+
+
+def test_U85_unset_credentials_are_not_searched_for(tmp_path):
+    (tmp_path / "plain.txt").write_text("ordinary text", encoding="utf-8")
+    empty = _creds(mcp_key="", service_role_key="", openrouter_key="", mcp_url="")
+    for creds in (empty, Credentials()):
+        assert ops.scan(tmp_path, creds) == []
