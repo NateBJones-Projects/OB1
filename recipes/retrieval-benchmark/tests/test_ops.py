@@ -105,3 +105,11 @@ def test_U74_wipe_on_count_zero_returns_without_reading_input():
 
     ops.wipe(rest, read_line, lambda text: None)
     assert ("delete_all",) not in rest.calls
+
+
+def test_U75_wipe_with_a_different_identifier_deletes_nothing_and_fails():
+    rest = FakeRest(counts=(5,))
+    with pytest.raises(Stop):
+        ops.wipe(rest, lambda: "some-other-project\n", lambda text: None)
+    assert ("delete_all",) not in rest.calls
+    assert not [c for c in rest.calls if c[0] == "delete_ids"]
