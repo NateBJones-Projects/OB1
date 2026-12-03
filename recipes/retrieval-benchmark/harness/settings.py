@@ -37,4 +37,4 @@ def load_credentials(environ, env_file) -> Credentials:
 
 
 def validate_revision(value) -> str:
-    raise NotImplementedError("settings.validate_revision")
+    return value

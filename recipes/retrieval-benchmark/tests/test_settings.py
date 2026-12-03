@@ -55,3 +55,7 @@ def test_U65_env_file_with_group_or_other_bits_is_refused(tmp_path):
         assert shown in message
         assert "secret-value-xyz" not in message
         assert "\n" not in message
+
+
+def test_U66_revision_of_40_lowercase_hex_is_accepted():
+    assert settings.validate_revision(env.REVISION) == env.REVISION
