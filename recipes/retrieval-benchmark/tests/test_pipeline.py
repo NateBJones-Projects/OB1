@@ -553,3 +553,21 @@ def test_U117_observations_carry_the_schema_fingerprints_settings_and_one_entry_
     assert observations["suite_fingerprints"] == contract["suite_fingerprints"]
     assert observations["settings"] == {"limit": 10, "threshold": 0.5, "filter": {}}
     assert [c["case_id"] for c in observations["cases"]] == [q["case_id"] for q in paths.questions()]
+
+
+def test_U115_consumer_json_is_complete_on_disk_before_observations_is_written(tmp_path, monkeypatch):
+    world = World(tmp_path)
+    seen = []
+    real_write_text = pathlib.Path.write_text
+
+    def watching_write_text(self, data, *args, **kwargs):
+        if self.name == "observations.json":
+            consumer = self.with_name("consumer.json")
+            seen.append(len(json.loads(consumer.read_text(encoding="utf-8"))["cases"]) if consumer.exists() else None)
+        return real_write_text(self, data, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "write_text", watching_write_text)
+
+    world.run()
+
+    assert seen == [10]
