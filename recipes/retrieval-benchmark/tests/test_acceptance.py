@@ -194,7 +194,6 @@ def test_A9_a_repeated_result_id_stops_before_observations(tmp_path):
     assert_stopped_before_observations(world, world.run())
 
 
-@todo
 def test_A10_eleven_result_rows_stop_before_observations(tmp_path):
     eleven = [r["id"] for r in paths.corpus()[:11]]
     brain = FakeBrain(search_results={question("c-exact"): eleven})
