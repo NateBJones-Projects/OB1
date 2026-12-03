@@ -32,3 +32,10 @@ def test_U62_env_file_lines_read_ignoring_blanks_and_comments(tmp_path):
     assert creds.mcp_key == "file-mcp-key"
     assert creds.supabase_url == "https://file.test"
     assert creds.openrouter_key is None
+
+
+def test_U63_environment_wins_over_env_file(tmp_path):
+    path = _write_env_file(tmp_path, "OB1_MCP_KEY=from-file\nOPENROUTER_API_KEY=file-or\n")
+    creds = settings.load_credentials({"OB1_MCP_KEY": "from-env"}, str(path))
+    assert creds.mcp_key == "from-env"
+    assert creds.openrouter_key == "file-or"
