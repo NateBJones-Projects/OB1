@@ -21,7 +21,13 @@ class _Parser(argparse.ArgumentParser):
 def _parser():
     parser = _Parser(prog="live_run.py")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("run", "cleanup", "wipe", "scan"):
+    run = commands.add_parser("run")
+    run.add_argument("--run-dir", required=True)
+    run.add_argument("--target", required=True, choices=("cloud", "selfhosted"))
+    run.add_argument("--backend-revision", required=True)
+    run.add_argument("--embedding-model", required=True)
+    run.add_argument("--consumer-model", required=True)
+    for name in ("cleanup", "wipe", "scan"):
         commands.add_parser(name)
     return parser
 

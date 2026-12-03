@@ -65,3 +65,14 @@ def test_U126_an_unknown_subcommand_exits_2(tmp_path):
 
     assert code == 2
     assert cli.transport.requests == []
+
+
+def test_U127_a_missing_required_run_flag_exits_2_before_any_network_call(tmp_path):
+    for flag in ("--run-dir", "--target", "--backend-revision", "--embedding-model", "--consumer-model"):
+        cli = Cli(tmp_path)
+
+        code = cli.run(**{flag: None})
+
+        assert code == 2, flag
+        assert cli.transport.requests == [], flag
+        assert not cli.run_dir.exists(), flag
