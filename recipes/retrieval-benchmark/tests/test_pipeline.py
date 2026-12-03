@@ -188,3 +188,16 @@ def test_U93_loading_sends_the_19_corpus_texts_in_order_unchanged(tmp_path):
     world.run()
 
     assert captured_texts(world) == [record["text"] for record in paths.corpus()]
+
+
+def test_U91_a_brain_that_already_holds_rows_stops_with_no_capture_thought_sent(tmp_path):
+    brain = FakeBrain()
+    brain.add_rows(3)
+    world = World(tmp_path, brain=brain)
+
+    code = world.run()
+
+    assert code == 1
+    assert captured_texts(world) == []
+    assert len(world.brain.rows) == 3
+    assert "3" in world.json("run.json")["stop_reason"]

@@ -61,7 +61,9 @@ def run(options, deps) -> int:
         if not {"capture_thought", "search"} <= tools:
             raise Stop("the MCP server does not list both capture_thought and search")
         _guard("OpenRouter key check", deps.consumer.check_key)
-        _guard("Supabase count", deps.rest.count)
+        held = _guard("Supabase count", deps.rest.count)
+        if held > 0:
+            raise Stop("the brain already holds %d thought(s); the run needs an empty brain" % held)
         for record in _fixture(options, "corpus.json"):
             deps.mcp.call_tool("capture_thought", {"content": record["text"]})
     except Stop as stop:
