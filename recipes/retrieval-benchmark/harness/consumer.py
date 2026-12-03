@@ -5,7 +5,16 @@ from __future__ import annotations
 from .types import ConsumerReply
 
 PROMPT_VERSION = "ob1-consumer-v1"
-PROMPT_TEXT = None  # BENCHMARK.md's prompt block, verbatim (filled test-first, U46)
+# BENCHMARK.md's prompt block, verbatim.
+PROMPT_TEXT = """Decide whether the evidence supports a complete answer to the question.
+Your input has a question and an evidence array in retrieval order.
+Use only the evidence in that array. Do not retrieve more information or call tools.
+
+Return exactly one label:
+supported — The evidence supports every required part of the answer in the
+question's scope. Use a replacement decision when the evidence clearly establishes it.
+insufficient_evidence — A required fact is missing, out of scope, ambiguous,
+or subject to unresolved conflict. Use this label when the array is empty."""
 
 
 class Consumer:

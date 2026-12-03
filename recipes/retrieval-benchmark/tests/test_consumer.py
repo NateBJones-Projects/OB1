@@ -1,0 +1,27 @@
+"""Consumer over the fake transport and fake OpenRouter."""
+
+import json
+import re
+
+import pytest
+
+from harness import consumer
+from harness.consumer import Consumer
+from harness.types import ConsumerReply, Stop, TransportError
+from tests.helpers import env, paths
+from tests.helpers.fake_openrouter import PROVIDER, SERVED_MODEL, USAGE, FakeOpenRouter
+from tests.helpers.fake_transport import FakeTransport, json_response
+
+
+def make(router=None, model=env.CONSUMER_MODEL, settings=None, timeout=11, key=env.OPENROUTER_KEY):
+    router = router or FakeOpenRouter()
+    transport = FakeTransport()
+    router.install(transport)
+    return Consumer(key, model, {"max_tokens": 32} if settings is None else settings, transport, timeout), transport, router
+
+
+def test_U46_prompt_text_equals_the_benchmark_md_block_and_version_is_v1():
+    text = (paths.FOLDER / "BENCHMARK.md").read_text(encoding="utf-8")
+    block = re.search(r"Use this prompt verbatim.*?```text\n(.*?)\n```", text, re.S).group(1)
+    assert consumer.PROMPT_TEXT == block
+    assert consumer.PROMPT_VERSION == "ob1-consumer-v1"
