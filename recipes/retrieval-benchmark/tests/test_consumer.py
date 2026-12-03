@@ -111,3 +111,7 @@ def test_U55_capitalised_content_gives_no_label_and_keeps_the_reply():
     content = "Supported"
     assert reply_for(content) == ConsumerReply(None, content, SERVED_MODEL, PROVIDER, USAGE, None)
 
+
+def test_U56_trailing_period_content_gives_no_label_and_keeps_the_reply():
+    content = "supported."
+    assert reply_for(content) == ConsumerReply(None, content, SERVED_MODEL, PROVIDER, USAGE, None)
