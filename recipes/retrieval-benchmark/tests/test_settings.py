@@ -59,3 +59,9 @@ def test_U65_env_file_with_group_or_other_bits_is_refused(tmp_path):
 
 def test_U66_revision_of_40_lowercase_hex_is_accepted():
     assert settings.validate_revision(env.REVISION) == env.REVISION
+
+
+def test_U67_revision_of_39_or_41_characters_is_rejected():
+    for bad in (env.REVISION[:39], env.REVISION + "a"):
+        with pytest.raises(Stop):
+            settings.validate_revision(bad)

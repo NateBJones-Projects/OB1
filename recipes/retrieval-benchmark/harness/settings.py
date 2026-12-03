@@ -37,4 +37,6 @@ def load_credentials(environ, env_file) -> Credentials:
 
 
 def validate_revision(value) -> str:
+    if len(value) != 40:
+        raise Stop("backend revision must be exactly 40 lowercase hex characters")
     return value
