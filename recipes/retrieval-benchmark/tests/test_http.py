@@ -66,3 +66,9 @@ def closed_port_url():
 def test_U18_http_refused_connection_raises_transport_error():
     with pytest.raises(TransportError):
         urllib_transport("GET", closed_port_url(), {}, None, 5)
+
+
+def test_U19_http_server_slower_than_timeout_raises_transport_error():
+    with serve(delay=1.0) as url:
+        with pytest.raises(TransportError):
+            urllib_transport("GET", url, {}, None, 0.2)
