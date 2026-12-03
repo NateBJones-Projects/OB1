@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+import json
 from typing import List
 
 from .types import ToolOutcome
@@ -13,9 +15,21 @@ class McpClient:
         self.key = key
         self.transport = transport
         self.timeout = timeout
+        self._ids = itertools.count(1)
+
+    def _post(self, method, params):
+        message = {"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params}
+        headers = {
+            "content-type": "application/json",
+            "accept": "application/json, text/event-stream",
+            "x-brain-key": self.key,
+        }
+        body = json.dumps(message).encode("utf-8")
+        return self.transport("POST", self.url, headers, body, self.timeout)
 
     def list_tools(self) -> List[str]:
-        raise NotImplementedError("McpClient.list_tools")
+        self._post("tools/list", {})
+        return []
 
     def call_tool(self, name, arguments) -> ToolOutcome:
         raise NotImplementedError("McpClient.call_tool")
