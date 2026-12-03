@@ -53,6 +53,7 @@ class World:
             clock=lambda: CLOCK,
             run_child=run_child or subprocess.run,
         )
+        self.deps.err = self.err
 
     def _spy(self, method, url, headers, body, timeout):
         """The transport the clients use: notes what run.json held at the first request."""
@@ -747,3 +748,12 @@ def test_U124_no_stop_after_loading_sends_a_rest_delete(tmp_path):
         assert world.json("run.json")["status"] == "stopped", name
         assert len(world.brain.rows) > 0, name
         assert world.transport.sent("DELETE") == [], name
+
+
+def test_U125_every_stop_after_loading_says_the_rows_remain_and_names_wipe(tmp_path):
+    for name, world in stops_after_loading(tmp_path):
+        world.run()
+
+        lines = world.err.getvalue().splitlines()
+        assert len(lines) == 1, name
+        assert "remain" in lines[0] and "wipe" in lines[0], name

@@ -38,6 +38,7 @@ class Deps:
     consumer: Any  # Consumer
     clock: Callable[[], str]  # UTC ISO-8601 timestamp
     run_child: Callable[..., Any]  # subprocess.run-compatible
+    err: Any = None  # text stream for the one-line stop message; None prints nothing
 
 
 def run(options, deps) -> int:
@@ -172,6 +173,11 @@ def run(options, deps) -> int:
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)
+        message = " ".join(stop.reason.split())
+        if stop.rows_loaded:
+            message += "; the benchmark rows remain in the brain, run live_run.py wipe to clear them"
+        if deps.err is not None:
+            deps.err.write(message + "\n")
     return 1
 
 
