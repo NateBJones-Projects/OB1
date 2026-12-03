@@ -76,3 +76,11 @@ def test_U27_is_error_result_gives_ok_false_with_text_kept():
     client, _, _ = make(FakeBrain(search_failures={question: "isError"}))
     outcome = client.call_tool("search", {"query": question})
     assert (outcome.ok, outcome.is_error, outcome.text) == (False, True, "Search error: match failed")
+
+
+def test_U28_non_2xx_http_answer_gives_ok_false_with_status_in_error():
+    question = "q-http"
+    client, _, _ = make(FakeBrain(search_failures={question: "http"}))
+    outcome = client.call_tool("search", {"query": question})
+    assert (outcome.ok, outcome.text, outcome.is_error) == (False, None, None)
+    assert "502" in outcome.error

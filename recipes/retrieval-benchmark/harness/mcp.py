@@ -35,7 +35,10 @@ class McpClient:
         return [tool["name"] for tool in message["result"]["tools"]]
 
     def call_tool(self, name, arguments) -> ToolOutcome:
-        message = _decode(self._post("tools/call", {"name": name, "arguments": arguments}))
+        response = self._post("tools/call", {"name": name, "arguments": arguments})
+        if not 200 <= response.status < 300:
+            return ToolOutcome(False, None, None, "HTTP %d" % response.status)
+        message = _decode(response)
         if "error" in message:
             return ToolOutcome(False, None, None, json.dumps(message["error"]))
         result = message["result"]
