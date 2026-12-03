@@ -37,7 +37,10 @@ class RestClient:
 
     def embedding_dimensions(self) -> int:
         rows = json.loads(self._send("GET", "select=embedding&limit=1").body.decode("utf-8"))
-        return len(rows[0]["embedding"])
+        vector = rows[0]["embedding"]
+        if isinstance(vector, str):
+            vector = json.loads(vector)
+        return len(vector)
 
     def delete_ids(self, ids) -> None:
         raise NotImplementedError("RestClient.delete_ids")

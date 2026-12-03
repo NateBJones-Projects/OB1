@@ -76,3 +76,9 @@ def test_U39_embedding_dimensions_counts_a_json_array_embedding():
     assert client.embedding_dimensions() == 8
     (request,) = transport.requests
     assert request.url == env.SUPABASE_URL + THOUGHTS + "?select=embedding&limit=1"
+
+
+def test_U40_embedding_dimensions_counts_a_pgvector_text_embedding():
+    client, _, brain = make(brain=FakeBrain(embedding_as_text=True, dimensions=8))
+    brain.add_rows(1)
+    assert client.embedding_dimensions() == 8
