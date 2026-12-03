@@ -58,6 +58,8 @@ def _parser():
     for name in ("cleanup", "scan"):
         commands.add_parser(name).add_argument("--run-dir", required=True)
     commands.add_parser("wipe")
+    for command in commands.choices.values():
+        command.add_argument("--env-file", default=None)
     return parser
 
 
@@ -73,7 +75,7 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
         return 2
     environ = os.environ if environ is None else environ
     transport = urllib_transport if transport is None else transport
-    credentials = load_credentials(environ, None)
+    credentials = load_credentials(environ, args.env_file)
     needed = {
         "run": ("OB1_MCP_URL", "OB1_MCP_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY"),
         "cleanup": ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"),

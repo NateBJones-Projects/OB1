@@ -205,3 +205,25 @@ def test_U134_no_credential_value_appears_in_stdout_or_stderr_for_any_subcommand
 
     for text in outputs:
         assert [v for v in env.CREDENTIAL_VALUES if v in text] == []
+
+
+def write_env_file(path, values, mode=0o600):
+    path.write_text("".join(f"{name}={value}\n" for name, value in values.items()), encoding="utf-8")
+    path.chmod(mode)
+    return path
+
+
+def test_U140_env_file_supplies_the_credentials_on_every_subcommand(tmp_path):
+    cli = Cli(tmp_path)
+    env_file = str(write_env_file(tmp_path / "bench.env", env.environ()))
+    scan_dir = tmp_path / "empty-run"
+    scan_dir.mkdir()
+
+    codes = {
+        "wipe": cli.main(["wipe", "--env-file", env_file], environ={}),
+        "run": cli.main(cli.run_args() + ["--env-file", env_file], environ={}),
+        "scan": cli.main(["scan", "--run-dir", str(cli.run_dir), "--env-file", env_file], environ={}),
+        "cleanup": cli.main(["cleanup", "--run-dir", str(cli.run_dir), "--env-file", env_file], environ={}),
+    }
+
+    assert codes == {"wipe": 0, "run": 0, "scan": 0, "cleanup": 0}, cli.err.getvalue()
