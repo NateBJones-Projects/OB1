@@ -282,7 +282,6 @@ def credential_hits(text):
     return [value for value in env.CREDENTIAL_VALUES if value in text]
 
 
-@todo
 def test_A16_no_credential_reaches_any_artifact_or_output(tmp_path):
     (tmp_path / "complete").mkdir()
     (tmp_path / "stopped").mkdir()
