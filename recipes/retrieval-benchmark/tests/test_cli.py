@@ -131,3 +131,23 @@ def test_U131_a_missing_credential_variable_exits_1_naming_it_before_any_network
         assert len(lines) == 1 and name in lines[0], name
         assert cli.transport.requests == [], name
         assert not cli.run_dir.exists(), name
+
+
+def test_U132_a_stop_exits_1_with_exactly_one_line_on_stderr(tmp_path):
+    first = paths.corpus()[0]["text"]
+    occupied = FakeBrain()
+    occupied.add_rows(3)
+    cases = {
+        "before loading": occupied,
+        "after loading": FakeBrain(store_transform=lambda t: t[:-1] if t == first else t),
+    }
+    for name, brain in cases.items():
+        folder = tmp_path / name.replace(" ", "-")
+        folder.mkdir()
+        cli = Cli(folder, brain=brain)
+
+        code = cli.run()
+
+        assert code == 1, name
+        lines = cli.err.getvalue().splitlines()
+        assert len(lines) == 1 and lines[0].strip(), name
