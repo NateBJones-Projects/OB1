@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 from harness import pipeline
+from harness.types import Response
 from harness.consumer import Consumer
 from harness.mcp import McpClient
 from harness.rest import RestClient
@@ -55,6 +56,10 @@ class World:
             path = self.run_dir / "run.json"
             self.first_request_run_json = path.read_text(encoding="utf-8") if path.exists() else None
         return self.transport(method, url, headers, body, timeout)
+
+    def override(self, method, url, handler):
+        """Answer (method, url prefix) with handler instead of the fake that was installed."""
+        self.transport.routes.insert(0, (method, url, handler))
 
     def run(self):
         return pipeline.run(self.options, self.deps)
@@ -143,3 +148,27 @@ def test_U92_a_preflight_stop_leaves_run_json_stopped_with_the_reason(tmp_path):
         "status": "stopped",
         "stop_reason": "OpenRouter key check answered 402",
     }
+
+
+def test_U137_a_failed_preflight_call_stops_cleanly_with_no_capture_thought_sent(tmp_path):
+    bad_gateway = lambda request: Response(502, {"content-type": "text/plain"}, b"Bad Gateway")
+    unavailable = lambda request: Response(503, {}, b"")
+    cases = {
+        "mcp transport": ("POST", env.MCP_URL, refuse),
+        "mcp http": ("POST", env.MCP_URL, bad_gateway),
+        "key check transport": ("GET", env.OPENROUTER_BASE + "/key", refuse),
+        "count transport": ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts", refuse),
+        "count http": ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts", unavailable),
+    }
+    for name, (method, url, handler) in cases.items():
+        folder = tmp_path / name.replace(" ", "-")
+        folder.mkdir()
+        world = World(folder)
+        world.override(method, url, handler)
+
+        code = world.run()
+
+        assert code == 1, name
+        assert world.json("run.json")["status"] == "stopped", name
+        sent = [r.json().get("params", {}).get("name") for r in world.transport.sent("POST", env.MCP_URL)]
+        assert "capture_thought" not in sent, name

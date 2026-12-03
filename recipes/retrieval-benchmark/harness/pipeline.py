@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .consumer import PROMPT_VERSION
-from .types import Stop
+from .types import Stop, TransportError
 
 HARNESS_VERSION = "1"
 
@@ -57,15 +57,25 @@ def run(options, deps) -> int:
     }
     _write_json(options.run_dir / "run.json", meta)
     try:
-        tools = set(deps.mcp.list_tools())
+        tools = set(_guard("MCP tools/list", deps.mcp.list_tools))
         if not {"capture_thought", "search"} <= tools:
             raise Stop("the MCP server does not list both capture_thought and search")
-        deps.consumer.check_key()
-        deps.rest.count()
+        _guard("OpenRouter key check", deps.consumer.check_key)
+        _guard("Supabase count", deps.rest.count)
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)
     return 1
+
+
+def _guard(step, call):
+    """Run one network step; a transport failure or an unreadable answer becomes a Stop."""
+    try:
+        return call()
+    except TransportError as err:
+        raise Stop("%s failed: %s" % (step, err))
+    except (ValueError, KeyError, TypeError):
+        raise Stop("%s returned an answer that could not be read" % step)
 
 
 def _write_json(path, value):
