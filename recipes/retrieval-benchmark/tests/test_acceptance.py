@@ -265,7 +265,6 @@ def drop_last_character_of_first_text():
     return lambda text: text[:-1] if text == first else text
 
 
-@todo
 def test_A15_a_failed_text_join_stops_with_all_rows_left_and_names_wipe(tmp_path):
     brain = FakeBrain(store_transform=drop_last_character_of_first_text())
     world = Harness(tmp_path, brain=brain)
