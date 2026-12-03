@@ -40,4 +40,11 @@ def wipe(rest, read_line, write) -> None:
 
 
 def scan(run_dir, credentials) -> List[str]:
-    raise NotImplementedError("ops.scan")
+    needles = [credentials.mcp_key.encode("utf-8")]
+    hits = []
+    for path in sorted(Path(run_dir).rglob("*")):
+        if path.is_file():
+            data = path.read_bytes()
+            if any(needle in data for needle in needles):
+                hits.append(str(path))
+    return hits

@@ -133,3 +133,22 @@ def test_U77_wipe_with_the_exact_identifier_deletes_all_then_confirms_zero():
     leftover = FakeRest(counts=(5, 2))
     with pytest.raises(Stop):
         ops.wipe(leftover, lambda: IDENTIFIER, lambda text: None)
+
+
+def _creds(**overrides):
+    values = {
+        "mcp_url": env.MCP_URL,
+        "mcp_key": env.MCP_KEY,
+        "supabase_url": env.SUPABASE_URL,
+        "service_role_key": env.SERVICE_ROLE_KEY,
+        "openrouter_key": env.OPENROUTER_KEY,
+    }
+    values.update(overrides)
+    return Credentials(**values)
+
+
+def test_U78_scan_reports_a_file_containing_the_mcp_key(tmp_path):
+    (tmp_path / "clean.txt").write_text("nothing here", encoding="utf-8")
+    (tmp_path / "leak.txt").write_text("x " + env.MCP_KEY + " y", encoding="utf-8")
+    hits = ops.scan(tmp_path, _creds())
+    assert hits == [str(tmp_path / "leak.txt")]
