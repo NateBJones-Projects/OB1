@@ -135,3 +135,13 @@ def error_reply(status, body):
 def test_U58_error_body_records_only_the_error_message():
     body = {"error": {"message": "Insufficient credits", "code": 402}}
     assert error_reply(402, body) == ConsumerReply(None, None, None, None, None, "Insufficient credits")
+
+
+def test_U59_extra_body_fields_leave_the_reply_equal_to_the_allowed_fields_alone():
+    error_body = {"id": "gen-1", "user_id": "user_x",
+                  "error": {"message": "Provider returned error", "code": 502,
+                            "metadata": {"raw": "upstream detail", "provider_name": "P"}}}
+    assert error_reply(502, error_body) == ConsumerReply(None, None, None, None, None, "Provider returned error")
+    ok = reply_for("supported")
+    assert ok == ConsumerReply("supported", "supported", SERVED_MODEL, PROVIDER, USAGE, None)
+    assert not any("gen-fake-0001" in str(v) or "user_fake" in str(v) for v in vars(ok).values())
