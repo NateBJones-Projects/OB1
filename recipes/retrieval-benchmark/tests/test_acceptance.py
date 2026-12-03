@@ -21,8 +21,6 @@ from tests.helpers.fake_brain import FakeBrain
 from tests.helpers.fake_openrouter import FakeOpenRouter
 from tests.helpers.fake_transport import FakeTransport
 
-todo = pytest.mark.skipif(not os.environ.get("RUN_TODO"), reason="todo")
-
 CLOCK = "2026-12-03T00:00:00Z"
 RUN_FILES = (
     "run.json", "load.json", "stored-rows.json", "verified-map.json", "capture.json",
@@ -111,7 +109,6 @@ def world(tmp_path):
     return Harness(tmp_path)
 
 
-@todo
 def test_A4_one_run_takes_an_empty_brain_to_scorable_observations(world):
     code = world.run()
 
@@ -125,7 +122,6 @@ def test_A4_one_run_takes_an_empty_brain_to_scorable_observations(world):
     assert json.loads(scored.stdout)["provenance"]["kind"] == "observed_rankings"
 
 
-@todo
 def test_A5_a_brain_that_already_holds_rows_is_refused_before_writing(tmp_path):
     brain = FakeBrain()
     brain.add_rows(3)
@@ -141,7 +137,6 @@ def test_A5_a_brain_that_already_holds_rows_is_refused_before_writing(tmp_path):
     assert "3" in message
 
 
-@todo
 def test_A6_a_failed_search_is_an_error_case_and_the_rest_still_run(tmp_path):
     failing = question("c-exact")
     brain = FakeBrain(search_failures={failing: "isError"})
@@ -161,7 +156,6 @@ def test_A6_a_failed_search_is_an_error_case_and_the_rest_still_run(tmp_path):
     assert len(others) == 9 and all(c["status"] == "ok" for c in others)
 
 
-@todo
 def test_A7_an_empty_search_is_ok_and_the_consumer_is_still_asked(tmp_path):
     empty = question("c-missing")
     brain = FakeBrain(search_results={empty: []})
@@ -184,7 +178,6 @@ def assert_stopped_before_observations(world, code):
     assert world.file("capture.json").exists()
 
 
-@todo
 def test_A8_an_unknown_result_id_stops_before_observations(tmp_path):
     brain = FakeBrain(search_results={question("c-exact"): ["00000000-0000-4000-8000-00000000dead"]})
     world = Harness(tmp_path, brain=brain)
@@ -192,7 +185,6 @@ def test_A8_an_unknown_result_id_stops_before_observations(tmp_path):
     assert_stopped_before_observations(world, world.run())
 
 
-@todo
 def test_A9_a_repeated_result_id_stops_before_observations(tmp_path):
     brain = FakeBrain(search_results={question("c-exact"): ["r-weather", "r-weather"]})
     world = Harness(tmp_path, brain=brain)
@@ -200,7 +192,6 @@ def test_A9_a_repeated_result_id_stops_before_observations(tmp_path):
     assert_stopped_before_observations(world, world.run())
 
 
-@todo
 def test_A10_eleven_result_rows_stop_before_observations(tmp_path):
     eleven = [r["id"] for r in paths.corpus()[:11]]
     brain = FakeBrain(search_results={question("c-exact"): eleven})
@@ -209,7 +200,6 @@ def test_A10_eleven_result_rows_stop_before_observations(tmp_path):
     assert_stopped_before_observations(world, world.run())
 
 
-@todo
 def test_A11_a_label_that_is_not_exact_stops_and_keeps_the_reply(tmp_path):
     router = FakeOpenRouter(replies={question("c-paraphrase"): "Supported."})
     world = Harness(tmp_path, router=router)
@@ -222,7 +212,6 @@ def test_A11_a_label_that_is_not_exact_stops_and_keeps_the_reply(tmp_path):
     assert "Supported." in replies
 
 
-@todo
 def test_A12_a_completed_run_directory_holds_every_artifact_with_matching_digests(world):
     code = world.run()
 
@@ -237,7 +226,6 @@ def test_A12_a_completed_run_directory_holds_every_artifact_with_matching_digest
     }
 
 
-@todo
 def test_A13_cleanup_deletes_exactly_the_mapped_rows(world):
     assert world.run() == 0, world.err.getvalue()
     mapped = {row["backend_id"] for row in world.json("verified-map.json")}
@@ -254,7 +242,6 @@ def test_A13_cleanup_deletes_exactly_the_mapped_rows(world):
     assert world.brain.rows == []
 
 
-@todo
 def test_A14_wipe_deletes_only_after_the_exact_identifier_is_typed(tmp_path):
     brain = FakeBrain()
     brain.add_rows(5)
@@ -276,7 +263,6 @@ def drop_last_character_of_first_text():
     return lambda text: text[:-1] if text == first else text
 
 
-@todo
 def test_A15_a_failed_text_join_stops_with_all_rows_left_and_names_wipe(tmp_path):
     brain = FakeBrain(store_transform=drop_last_character_of_first_text())
     world = Harness(tmp_path, brain=brain)
@@ -294,7 +280,6 @@ def credential_hits(text):
     return [value for value in env.CREDENTIAL_VALUES if value in text]
 
 
-@todo
 def test_A16_no_credential_reaches_any_artifact_or_output(tmp_path):
     (tmp_path / "complete").mkdir()
     (tmp_path / "stopped").mkdir()
