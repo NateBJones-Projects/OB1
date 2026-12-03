@@ -383,3 +383,24 @@ def test_U104_an_empty_results_case_is_ok_with_no_returned_ids(tmp_path):
     assert case["outcome"] == "ok"
     assert case["returned_ids"] == []
     assert json.loads(case["response_text"]) == {"results": []}
+
+
+def consumer_inputs(world):
+    return [json.loads(call["messages"][-1]["content"]) for call in world.router.calls]
+
+
+def test_U106_the_consumer_input_holds_only_the_question_and_evidence_texts(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    inputs = consumer_inputs(world)
+    assert len(inputs) == 10
+    fixture_ids = [record["id"] for record in paths.corpus()]
+    backend_ids = [row["id"] for row in world.brain.rows]
+    for given, raw in zip(inputs, world.router.calls):
+        assert sorted(given) == ["evidence", "question"]
+        assert all(isinstance(text, str) for text in given["evidence"])
+        content = raw["messages"][-1]["content"]
+        assert "brain.test/thought" not in content
+        assert not [i for i in fixture_ids + backend_ids if i in content]
