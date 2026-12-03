@@ -39,3 +39,8 @@ def test_U63_environment_wins_over_env_file(tmp_path):
     creds = settings.load_credentials({"OB1_MCP_KEY": "from-env"}, str(path))
     assert creds.mcp_key == "from-env"
     assert creds.openrouter_key == "file-or"
+
+
+def test_U64_env_file_with_mode_600_is_accepted(tmp_path):
+    path = _write_env_file(tmp_path, "OB1_MCP_KEY=file-key\n", mode=0o600)
+    assert settings.load_credentials({}, str(path)).mcp_key == "file-key"
