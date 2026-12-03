@@ -1,8 +1,10 @@
 """Stream P: harness/pipeline.py, the benchmark run, over the fakes in tests/helpers."""
 
 import hashlib
+import builtins
 import io
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -688,3 +690,24 @@ def test_U123_provenance_md_names_the_backend_models_digests_and_headline_metric
         expected.append("%s: %g/%d" % (name, metrics[name]["numerator"], metrics[name]["denominator"]))
     for needle in expected:
         assert needle in text, needle
+
+
+def test_U105_a_run_completes_without_the_harness_ever_opening_judgments(tmp_path, monkeypatch):
+    refused = []
+
+    def guarded(real):
+        def opener(file, *args, **kwargs):
+            if not isinstance(file, int) and os.path.basename(os.fspath(file)) == "judgments.json":
+                refused.append(file)
+                raise PermissionError("judgments.json is unreadable in this process")
+            return real(file, *args, **kwargs)
+        return opener
+
+    for owner, name in ((builtins, "open"), (io, "open"), (os, "open")):
+        monkeypatch.setattr(owner, name, guarded(getattr(owner, name)))
+    world = World(tmp_path)
+
+    code = world.run()
+
+    assert code == 0
+    assert refused == []
