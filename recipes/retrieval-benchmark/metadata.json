@@ -1,0 +1,21 @@
+{
+  "name": "Retrieval Benchmark",
+  "description": "Danny Mitchell's synthetic retrieval benchmark for Open Brain (19-record corpus, 10 questions, frozen judgments, stdlib scorer) plus a one-command live-run harness that loads the corpus into a disposable brain, searches, asks a fixed-prompt consumer model, and scores the result.",
+  "category": "recipes",
+  "author": {
+    "name": "Marcus Felker",
+    "github": "mfelker"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": ["Supabase", "OpenRouter"],
+    "tools": ["Python 3.10+"]
+  },
+  "requires_skills": [],
+  "tags": ["benchmark", "retrieval", "evaluation", "search"],
+  "difficulty": "intermediate",
+  "estimated_time": "30 minutes",
+  "created": "2026-12-03",
+  "updated": "2026-12-03"
+}
