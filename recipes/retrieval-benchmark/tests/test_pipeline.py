@@ -2,6 +2,7 @@
 
 import io
 import json
+import pathlib
 import subprocess
 import sys
 
@@ -261,3 +262,22 @@ def test_U97_a_failing_verify_mapping_stops_the_run_with_its_message(tmp_path):
     assert "IDs and exact stored texts must map one-to-one for all 19 fixtures." in run_json["stop_reason"]
     assert not (world.run_dir / "verified-map.json").exists()
     assert world.transport.sent("POST", env.MCP_URL)[-1].json()["params"]["name"] == "capture_thought"
+
+
+def test_U98_verified_map_holds_exactly_the_bytes_the_child_wrote(tmp_path):
+    written = []
+
+    def reformatting_child(args, **kwargs):
+        done = subprocess.run(args, **kwargs)
+        path = pathlib.Path(args[-1]).with_name("verified-map.json")
+        compact = json.dumps(json.loads(path.read_text(encoding="utf-8")), separators=(",", ":")).encode("utf-8")
+        path.write_bytes(compact)
+        written.append(compact)
+        return done
+
+    world = World(tmp_path, run_child=reformatting_child)
+
+    world.run()
+
+    assert len(written) >= 1
+    assert (world.run_dir / "verified-map.json").read_bytes() == written[0]
