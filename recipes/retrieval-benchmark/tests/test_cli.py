@@ -166,3 +166,42 @@ def test_U133_a_completed_run_prints_the_run_directory_the_headline_metrics_and_
         assert "%s: %g/%d" % (name, metrics[name]["numerator"], metrics[name]["denominator"]) in printed
     assert "live_run.py cleanup --run-dir %s" % cli.run_dir in printed
     assert cli.err.getvalue() == ""
+
+
+def test_U134_no_credential_value_appears_in_stdout_or_stderr_for_any_subcommand(tmp_path):
+    keyed_url = env.environ(OB1_MCP_URL=env.MCP_URL + "?key=" + env.MCP_KEY)
+    first = paths.corpus()[0]["text"]
+    outputs = []
+
+    def check(cli, argv, expected, **kwargs):
+        code = cli.main(argv, **kwargs)
+        outputs.append(cli.out.getvalue() + cli.err.getvalue())
+        assert code == expected, (argv, outputs[-1])
+
+    done = Cli(tmp_path / "done")
+    done.run_dir.parent.mkdir()
+    check(done, done.run_args(), 0, environ=keyed_url)
+    check(done, ["cleanup", "--run-dir", str(done.run_dir)], 0, environ=keyed_url)
+    check(done, ["cleanup", "--run-dir", str(done.run_dir / "missing")], 1)
+
+    occupied = FakeBrain()
+    occupied.add_rows(2)
+    stopped = Cli(tmp_path / "stopped", brain=occupied)
+    stopped.run_dir.parent.mkdir()
+    check(stopped, stopped.run_args(), 1, environ=keyed_url)
+    check(stopped, ["wipe"], 1, read_line=lambda: "wrong\n")
+    check(stopped, ["wipe"], 0, read_line=lambda: env.PROJECT_REF + "\n")
+    check(stopped, ["wipe"], 0)
+
+    broken = Cli(tmp_path / "broken", brain=FakeBrain(store_transform=lambda t: t[:-1] if t == first else t))
+    broken.run_dir.parent.mkdir()
+    check(broken, broken.run_args(), 1, environ=keyed_url)
+    check(broken, ["scan", "--run-dir", str(broken.run_dir)], 0)
+    (broken.run_dir / "leak.txt").write_text(env.OPENROUTER_KEY + env.MCP_KEY, encoding="utf-8")
+    check(broken, ["scan", "--run-dir", str(broken.run_dir)], 1)
+    assert "leak.txt" in outputs[-1]
+
+    check(broken, broken.run_args(), 1, environ=env.environ(OPENROUTER_API_KEY=None))
+
+    for text in outputs:
+        assert [v for v in env.CREDENTIAL_VALUES if v in text] == []

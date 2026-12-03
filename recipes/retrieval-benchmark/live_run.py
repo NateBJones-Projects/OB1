@@ -14,12 +14,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from harness import pipeline
+from harness import ops, pipeline
 from harness.consumer import Consumer
 from harness.http import urllib_transport
 from harness.mcp import McpClient
 from harness.rest import RestClient
 from harness.settings import load_credentials
+from harness.types import Stop
 
 FOLDER = Path(__file__).resolve().parent
 
@@ -54,8 +55,9 @@ def _parser():
     run.add_argument("--consumer-model", required=True)
     run.add_argument("--timeout", type=float, default=60.0)
     run.add_argument("--consumer-settings", type=_json_object, default='{"max_tokens": 32}')
-    for name in ("cleanup", "wipe", "scan"):
-        commands.add_parser(name)
+    for name in ("cleanup", "scan"):
+        commands.add_parser(name).add_argument("--run-dir", required=True)
+    commands.add_parser("wipe")
     return parser
 
 
@@ -72,11 +74,34 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
     environ = os.environ if environ is None else environ
     transport = urllib_transport if transport is None else transport
     credentials = load_credentials(environ, None)
-    missing = _missing(credentials, ("OB1_MCP_URL", "OB1_MCP_KEY", "SUPABASE_URL",
-                                     "SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY"))
+    needed = {
+        "run": ("OB1_MCP_URL", "OB1_MCP_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY"),
+        "cleanup": ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"),
+        "wipe": ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"),
+        "scan": (),
+    }[args.command]
+    missing = _missing(credentials, needed)
     if missing:
         err.write("missing environment variable: %s\n" % missing)
         return 1
+    if args.command == "scan":
+        hits = ops.scan(args.run_dir, credentials)
+        for path in hits:
+            out.write("credential found in: %s\n" % path)
+        return 1 if hits else 0
+    if args.command in ("cleanup", "wipe"):
+        rest = RestClient(credentials.supabase_url, credentials.service_role_key, transport, 60.0)
+        try:
+            if args.command == "cleanup":
+                ops.cleanup(args.run_dir, rest)
+                out.write("Cleanup done: the benchmark rows were deleted and the brain is empty.\n")
+            else:
+                ops.wipe(rest, read_line or sys.stdin.readline, out.write)
+                out.write("\nThe brain holds no thoughts.\n")
+        except Stop as stop:
+            err.write(" ".join(stop.reason.split()) + "\n")
+            return 1
+        return 0
     timeout = args.timeout
     options = pipeline.Options(
         run_dir=Path(args.run_dir),
