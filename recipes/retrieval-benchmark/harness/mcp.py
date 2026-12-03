@@ -28,8 +28,8 @@ class McpClient:
         return self.transport("POST", self.url, headers, body, self.timeout)
 
     def list_tools(self) -> List[str]:
-        self._post("tools/list", {})
-        return []
+        message = json.loads(self._post("tools/list", {}).body.decode("utf-8"))
+        return [tool["name"] for tool in message["result"]["tools"]]
 
     def call_tool(self, name, arguments) -> ToolOutcome:
         raise NotImplementedError("McpClient.call_tool")

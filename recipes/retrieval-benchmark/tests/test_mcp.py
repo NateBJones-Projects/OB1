@@ -31,3 +31,8 @@ def test_U21_each_call_is_one_json_rpc_post_with_key_and_accept():
     assert "id" in message
     assert message["method"] == "tools/list"
     assert request.timeout == 7
+
+
+def test_U22_list_tools_returns_names_from_plain_json_reply():
+    client, _, _ = make(FakeBrain(tools=["search", "capture_thought"]))
+    assert client.list_tools() == ["search", "capture_thought"]
