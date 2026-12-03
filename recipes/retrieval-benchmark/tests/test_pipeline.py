@@ -330,3 +330,29 @@ def test_U101_capture_json_holds_the_run_fields_and_each_raw_case(tmp_path):
         assert case["outcome"] == "ok" and case["is_error"] is False
         assert case["returned_ids"] == ids
         assert [r["id"] for r in json.loads(case["response_text"])["results"]] == ids
+
+
+def capture_case(world, case_id):
+    return next(c for c in world.json("capture.json")["cases"] if c["case_id"] == case_id)
+
+
+def question_text(case_id):
+    return next(q["question"] for q in paths.questions() if q["case_id"] == case_id)
+
+
+def test_U102_a_failed_search_is_recorded_as_an_error_and_gets_no_consumer_call(tmp_path):
+    failing = question_text("c-exact")
+    world = World(tmp_path, brain=FakeBrain(search_failures={failing: "isError"}))
+
+    world.run()
+
+    assert capture_case(world, "c-exact") == {
+        "case_id": "c-exact",
+        "request": {"name": "search", "arguments": {"query": failing}},
+        "outcome": "error",
+        "response_text": "Search error: match failed",
+        "is_error": True,
+        "returned_ids": [],
+    }
+    asked = [json.loads(call["messages"][-1]["content"])["question"] for call in world.router.calls]
+    assert failing not in asked

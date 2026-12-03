@@ -82,15 +82,18 @@ def run(options, deps) -> int:
         for question in _fixture(options, "questions.json"):
             request = {"name": "search", "arguments": {"query": question["question"]}}
             outcome = deps.mcp.call_tool("search", request["arguments"])
-            returned = [row["id"] for row in json.loads(outcome.text)["results"]]
-            cases.append({
-                "case_id": question["case_id"],
-                "request": request,
-                "outcome": "ok",
-                "response_text": outcome.text,
-                "is_error": outcome.is_error,
-                "returned_ids": returned,
-            })
+            case = {"case_id": question["case_id"], "request": request}
+            if outcome.ok:
+                case.update(outcome="ok", response_text=outcome.text, is_error=outcome.is_error,
+                            returned_ids=[row["id"] for row in json.loads(outcome.text)["results"]])
+            else:
+                case["outcome"] = "error"
+                for name, value in (("response_text", outcome.text), ("is_error", outcome.is_error),
+                                    ("error", outcome.error)):
+                    if value is not None:
+                        case[name] = value
+                case["returned_ids"] = []
+            cases.append(case)
         capture = {
             "backend_revision": options.backend_revision,
             "settings": {"limit": 10, "threshold": 0.5, "filter": {}},
