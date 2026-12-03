@@ -139,7 +139,6 @@ def test_A5_a_brain_that_already_holds_rows_is_refused_before_writing(tmp_path):
     assert "3" in message
 
 
-@todo
 def test_A6_a_failed_search_is_an_error_case_and_the_rest_still_run(tmp_path):
     failing = question("c-exact")
     brain = FakeBrain(search_failures={failing: "isError"})
