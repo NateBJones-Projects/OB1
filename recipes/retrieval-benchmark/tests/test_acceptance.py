@@ -202,7 +202,6 @@ def test_A10_eleven_result_rows_stop_before_observations(tmp_path):
     assert_stopped_before_observations(world, world.run())
 
 
-@todo
 def test_A11_a_label_that_is_not_exact_stops_and_keeps_the_reply(tmp_path):
     router = FakeOpenRouter(replies={question("c-paraphrase"): "Supported."})
     world = Harness(tmp_path, router=router)
