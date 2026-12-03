@@ -8,10 +8,14 @@ import urllib.request
 from .types import Response
 
 
+def _lower(headers):
+    return {name.lower(): value for name, value in headers.items()}
+
+
 def urllib_transport(method, url, headers, body, timeout) -> Response:
     request = urllib.request.Request(url, data=body, headers=dict(headers), method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as answer:
-            return Response(answer.status, {}, answer.read())
+            return Response(answer.status, _lower(answer.headers), answer.read())
     except urllib.error.HTTPError as answer:
-        return Response(answer.code, {}, answer.read())
+        return Response(answer.code, _lower(answer.headers), answer.read())

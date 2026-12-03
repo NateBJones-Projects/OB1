@@ -44,3 +44,11 @@ def test_U16_http_error_status_is_a_response():
     with serve(status=503, body=b"busy") as url:
         response = urllib_transport("GET", url, {}, None, 5)
     assert (response.status, response.body) == (503, b"busy")
+
+
+def test_U17_http_header_names_come_back_lower_cased():
+    with serve(headers={"Content-Range": "0-4/5", "X-Mixed-CASE": "v"}) as url:
+        response = urllib_transport("GET", url, {}, None, 5)
+    assert response.headers["content-range"] == "0-4/5"
+    assert response.headers["x-mixed-case"] == "v"
+    assert not any(name != name.lower() for name in response.headers)
