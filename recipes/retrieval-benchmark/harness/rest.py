@@ -6,6 +6,8 @@ import json
 from typing import List
 from urllib.parse import urlsplit
 
+from .types import Stop
+
 
 class RestClient:
     def __init__(self, supabase_url, service_role_key, transport, timeout):
@@ -20,7 +22,10 @@ class RestClient:
             headers["authorization"] = "Bearer " + self.service_role_key
         headers.update(extra or {})
         url = self.supabase_url + "/rest/v1/thoughts?" + query
-        return self.transport(method, url, headers, None, self.timeout)
+        response = self.transport(method, url, headers, None, self.timeout)
+        if not 200 <= response.status < 300:
+            raise Stop("Supabase REST answered %d%s" % (response.status, _message(response)), False)
+        return response
 
     def identifier(self) -> str:
         parts = urlsplit(self.supabase_url)
@@ -49,3 +54,12 @@ class RestClient:
 
     def delete_all(self) -> None:
         self._send("DELETE", "id=not.is.null")
+
+
+def _message(response):
+    """The body's `message` field, if any, as ': <message>'; no other body field."""
+    try:
+        message = json.loads(response.body.decode("utf-8")).get("message")
+    except (ValueError, AttributeError):
+        return ""
+    return ": %s" % message if isinstance(message, str) else ""

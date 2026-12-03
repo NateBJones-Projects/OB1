@@ -112,3 +112,13 @@ def test_U43_delete_all_sends_the_not_null_id_filter():
     assert request.path == THOUGHTS
     assert request.query == [("id", "not.is.null")]
     assert brain.rows == []
+
+
+def test_U44_non_2xx_answer_stops_with_status_and_only_the_message():
+    client, _, _ = make(brain=FakeBrain(service_role_key="a-different-key"))
+    with pytest.raises(Stop) as stop:
+        client.export()
+    assert "401" in stop.value.reason
+    assert "Invalid API key" in stop.value.reason
+    assert "check the key" not in stop.value.reason
+    assert "hint" not in stop.value.reason
