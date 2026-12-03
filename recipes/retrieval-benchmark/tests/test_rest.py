@@ -58,3 +58,13 @@ def test_U36_count_reads_total_from_content_range_after_head_with_prefer():
 def test_U37_count_reads_zero_from_content_range():
     client, _, _ = make()
     assert client.count() == 0
+
+
+def test_U38_export_sends_select_id_content_and_returns_the_array_unchanged():
+    client, transport, brain = make()
+    brain.add_rows(2)
+    expected = [{"id": row["id"], "content": row["content"]} for row in brain.rows]
+    assert client.export() == expected
+    (request,) = transport.requests
+    assert request.method == "GET"
+    assert request.url == env.SUPABASE_URL + THOUGHTS + "?select=id,content"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import List
 from urllib.parse import urlsplit
 
@@ -32,7 +33,7 @@ class RestClient:
         return int(response.headers["content-range"].split("/")[1])
 
     def export(self) -> List[dict]:
-        raise NotImplementedError("RestClient.export")
+        return json.loads(self._send("GET", "select=id,content").body.decode("utf-8"))
 
     def embedding_dimensions(self) -> int:
         raise NotImplementedError("RestClient.embedding_dimensions")
