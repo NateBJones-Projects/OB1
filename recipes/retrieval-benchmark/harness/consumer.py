@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .types import ConsumerReply
 
+BASE = "https://openrouter.ai/api/v1"
 PROMPT_VERSION = "ob1-consumer-v1"
 # BENCHMARK.md's prompt block, verbatim.
 PROMPT_TEXT = """Decide whether the evidence supports a complete answer to the question.
@@ -26,7 +27,7 @@ class Consumer:
         self.timeout = timeout
 
     def check_key(self) -> None:
-        raise NotImplementedError("Consumer.check_key")
+        self.transport("GET", BASE + "/key", {"authorization": "Bearer " + self.api_key}, None, self.timeout)
 
     def decide(self, question, evidence) -> ConsumerReply:
         raise NotImplementedError("Consumer.decide")

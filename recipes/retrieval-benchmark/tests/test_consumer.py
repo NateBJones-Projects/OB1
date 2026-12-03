@@ -25,3 +25,12 @@ def test_U46_prompt_text_equals_the_benchmark_md_block_and_version_is_v1():
     block = re.search(r"Use this prompt verbatim.*?```text\n(.*?)\n```", text, re.S).group(1)
     assert consumer.PROMPT_TEXT == block
     assert consumer.PROMPT_VERSION == "ob1-consumer-v1"
+
+
+def test_U47_check_key_sends_get_key_with_bearer_and_passes_on_200():
+    consumer_, transport, _ = make()
+    assert consumer_.check_key() is None
+    (request,) = transport.requests
+    assert (request.method, request.url) == ("GET", env.OPENROUTER_BASE + "/key")
+    assert request.header("authorization") == "Bearer " + env.OPENROUTER_KEY
+    assert request.timeout == 11
