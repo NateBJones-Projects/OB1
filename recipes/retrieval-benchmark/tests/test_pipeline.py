@@ -172,3 +172,19 @@ def test_U137_a_failed_preflight_call_stops_cleanly_with_no_capture_thought_sent
         assert world.json("run.json")["status"] == "stopped", name
         sent = [r.json().get("params", {}).get("name") for r in world.transport.sent("POST", env.MCP_URL)]
         assert "capture_thought" not in sent, name
+
+
+def captured_texts(world):
+    return [
+        r.json()["params"]["arguments"]["content"]
+        for r in world.transport.sent("POST", env.MCP_URL)
+        if r.json().get("method") == "tools/call" and r.json()["params"]["name"] == "capture_thought"
+    ]
+
+
+def test_U93_loading_sends_the_19_corpus_texts_in_order_unchanged(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    assert captured_texts(world) == [record["text"] for record in paths.corpus()]

@@ -62,6 +62,8 @@ def run(options, deps) -> int:
             raise Stop("the MCP server does not list both capture_thought and search")
         _guard("OpenRouter key check", deps.consumer.check_key)
         _guard("Supabase count", deps.rest.count)
+        for record in _fixture(options, "corpus.json"):
+            deps.mcp.call_tool("capture_thought", {"content": record["text"]})
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)
@@ -76,6 +78,10 @@ def _guard(step, call):
         raise Stop("%s failed: %s" % (step, err))
     except (ValueError, KeyError, TypeError):
         raise Stop("%s returned an answer that could not be read" % step)
+
+
+def _fixture(options, name):
+    return json.loads((options.folder / "fixtures" / name).read_text(encoding="utf-8"))
 
 
 def _write_json(path, value):
