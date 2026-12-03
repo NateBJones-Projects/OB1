@@ -98,3 +98,12 @@ def test_U30_text_parsing_to_empty_results_gives_ok_true():
     client, _, _ = make(FakeBrain(search_results={question: []}))
     outcome = client.call_tool("search", {"query": question})
     assert outcome == ToolOutcome(True, json.dumps({"results": []}), False, None)
+
+
+def test_U31_failed_call_is_sent_exactly_once():
+    for kind in ["isError", "jsonrpc", "http", "transport"]:
+        question = "q-" + kind
+        client, transport, _ = make(FakeBrain(search_failures={question: kind}))
+        outcome = client.call_tool("search", {"query": question})
+        assert outcome.ok is False, kind
+        assert len(transport.requests) == 1, kind
