@@ -786,7 +786,7 @@ def test_U138_a_rest_or_transport_failure_after_loading_stops_and_says_the_rows_
             assert world.transport.sent("DELETE") == [], name
 
 
-def test_refusing_an_existing_run_directory_gives_one_line_on_stderr(tmp_path):
+def test_U144_refusing_an_existing_run_directory_gives_one_line_on_stderr(tmp_path):
     world = World(tmp_path)
     world.run_dir.mkdir()
 
@@ -796,7 +796,7 @@ def test_refusing_an_existing_run_directory_gives_one_line_on_stderr(tmp_path):
     assert len(lines) == 1 and str(world.run_dir) in lines[0]
 
 
-def test_load_json_records_each_capture_result_in_corpus_order(tmp_path):
+def test_U143_load_json_records_each_capture_result_in_corpus_order(tmp_path):
     world = World(tmp_path)
 
     world.run()
