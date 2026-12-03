@@ -19,7 +19,7 @@ from harness.consumer import Consumer
 from harness.http import urllib_transport
 from harness.mcp import McpClient
 from harness.rest import RestClient
-from harness.settings import load_credentials
+from harness.settings import load_credentials, validate_revision
 from harness.types import Stop
 
 FOLDER = Path(__file__).resolve().parent
@@ -104,6 +104,11 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
             err.write(" ".join(stop.reason.split()) + "\n")
             return 1
         return 0
+    try:
+        validate_revision(args.backend_revision)
+    except Stop as stop:
+        err.write("--backend-revision: %s\n" % " ".join(stop.reason.split()))
+        return 1
     timeout = args.timeout
     options = pipeline.Options(
         run_dir=Path(args.run_dir),

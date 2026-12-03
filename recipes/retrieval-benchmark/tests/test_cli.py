@@ -227,3 +227,14 @@ def test_U140_env_file_supplies_the_credentials_on_every_subcommand(tmp_path):
     }
 
     assert codes == {"wipe": 0, "run": 0, "scan": 0, "cleanup": 0}, cli.err.getvalue()
+
+
+def test_U141_an_invalid_backend_revision_exits_1_before_any_network_call(tmp_path):
+    cli = Cli(tmp_path)
+
+    code = cli.main(cli.run_args(**{"--backend-revision": "ABC123"}))
+
+    assert code == 1
+    assert cli.transport.requests == []
+    assert "revision" in cli.err.getvalue()
+    assert len(cli.err.getvalue().strip().splitlines()) == 1
