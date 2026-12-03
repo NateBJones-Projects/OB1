@@ -198,6 +198,15 @@ def _guard(step, call, rows_loaded=False):
 _HEADLINE = ("recall_at_5", "recall_at_10", "insufficient_evidence_accuracy", "decision_accuracy")
 
 
+def headline_lines(report):
+    """The headline metrics of a scorer report, one 'name: numerator/denominator' line each."""
+    lines = []
+    for name in _HEADLINE:
+        metric = report["metrics"][name]
+        lines.append("%s: %g/%d" % (name, metric["numerator"], metric["denominator"]))
+    return lines
+
+
 def _provenance_md(options, meta, decided, report):
     served = sorted({entry["served_model"] for entry in decided if "served_model" in entry})
     lines = [
@@ -214,9 +223,7 @@ def _provenance_md(options, meta, decided, report):
         "## Headline metrics",
         "",
     ]
-    for name in _HEADLINE:
-        metric = report["metrics"][name]
-        lines.append("- %s: %g/%d" % (name, metric["numerator"], metric["denominator"]))
+    lines.extend("- " + line for line in headline_lines(report))
     return "\n".join(lines) + "\n"
 
 

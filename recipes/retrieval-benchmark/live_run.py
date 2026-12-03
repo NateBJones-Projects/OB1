@@ -63,6 +63,7 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
          run_child=None, clock=None) -> int:
     """Parse argv and dispatch. Every keyword is injectable for tests; None means the real thing."""
     err = sys.stderr if err is None else err
+    out = sys.stdout if out is None else out
     try:
         args = _parser().parse_args(argv)
     except _Usage as usage:
@@ -98,7 +99,15 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
         run_child=run_child or subprocess.run,
         err=err,
     )
-    return pipeline.run(options, deps)
+    code = pipeline.run(options, deps)
+    if code == 0:
+        report = json.loads((options.run_dir / "report.json").read_text(encoding="utf-8"))
+        out.write("Run complete: %s\n" % options.run_dir)
+        for line in pipeline.headline_lines(report):
+            out.write("  %s\n" % line)
+        out.write("The benchmark rows are still in the brain. Remove them with: "
+                  "python3 -B live_run.py cleanup --run-dir %s\n" % options.run_dir)
+    return code
 
 
 _VARIABLES = {

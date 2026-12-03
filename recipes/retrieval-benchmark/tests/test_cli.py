@@ -151,3 +151,18 @@ def test_U132_a_stop_exits_1_with_exactly_one_line_on_stderr(tmp_path):
         assert code == 1, name
         lines = cli.err.getvalue().splitlines()
         assert len(lines) == 1 and lines[0].strip(), name
+
+
+def test_U133_a_completed_run_prints_the_run_directory_the_headline_metrics_and_the_cleanup_reminder(tmp_path):
+    cli = Cli(tmp_path)
+
+    code = cli.run()
+
+    assert code == 0, cli.err.getvalue()
+    printed = cli.out.getvalue()
+    metrics = json.loads((cli.run_dir / "report.json").read_text(encoding="utf-8"))["metrics"]
+    assert str(cli.run_dir) in printed
+    for name in ("recall_at_5", "recall_at_10", "insufficient_evidence_accuracy", "decision_accuracy"):
+        assert "%s: %g/%d" % (name, metrics[name]["numerator"], metrics[name]["denominator"]) in printed
+    assert "live_run.py cleanup --run-dir %s" % cli.run_dir in printed
+    assert cli.err.getvalue() == ""
