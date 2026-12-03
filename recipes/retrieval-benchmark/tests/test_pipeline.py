@@ -129,3 +129,17 @@ def test_U90_a_failing_openrouter_key_check_stops_before_the_count(tmp_path):
 
     assert code == 1
     assert [r.method for r in world.transport.requests] == ["POST", "GET"]
+
+
+def test_U92_a_preflight_stop_leaves_run_json_stopped_with_the_reason(tmp_path):
+    world = World(tmp_path, router=FakeOpenRouter(key_status=402))
+
+    world.run()
+
+    started = json.loads(world.first_request_run_json)
+    assert world.json("run.json") == {
+        **started,
+        "finished_at": CLOCK,
+        "status": "stopped",
+        "stop_reason": "OpenRouter key check answered 402",
+    }

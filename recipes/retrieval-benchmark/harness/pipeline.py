@@ -55,12 +55,18 @@ def run(options, deps) -> int:
         "consumer_settings": options.consumer_settings,
         "prompt_version": PROMPT_VERSION,
     }
-    (options.run_dir / "run.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    _write_json(options.run_dir / "run.json", meta)
     try:
-        if not {"capture_thought", "search"} <= set(deps.mcp.list_tools()):
-            return 1
+        tools = set(deps.mcp.list_tools())
+        if not {"capture_thought", "search"} <= tools:
+            raise Stop("the MCP server does not list both capture_thought and search")
         deps.consumer.check_key()
         deps.rest.count()
-    except Stop:
-        return 1
+    except Stop as stop:
+        meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
+        _write_json(options.run_dir / "run.json", meta)
     return 1
+
+
+def _write_json(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
