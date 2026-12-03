@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import List
+from urllib.parse import urlsplit
 
 
 class RestClient:
@@ -13,7 +14,7 @@ class RestClient:
         self.timeout = timeout
 
     def identifier(self) -> str:
-        raise NotImplementedError("RestClient.identifier")
+        return urlsplit(self.supabase_url).hostname.split(".")[0]
 
     def count(self) -> int:
         raise NotImplementedError("RestClient.count")
