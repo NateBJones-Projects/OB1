@@ -12,7 +12,11 @@ from .types import Stop
 def cleanup(run_dir, rest) -> None:
     entries = json.loads((Path(run_dir) / "verified-map.json").read_text(encoding="utf-8"))
     rest.delete_ids([entry["backend_id"] for entry in entries])
-    rest.count()
+    remaining = rest.count()
+    if remaining != 0:
+        raise Stop(
+            "cleanup left %d thought(s) in the brain; run live_run.py wipe to remove them" % remaining
+        )
 
 
 def wipe(rest, read_line, write) -> None:

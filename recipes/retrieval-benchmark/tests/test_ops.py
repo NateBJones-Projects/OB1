@@ -54,6 +54,15 @@ def test_U69_cleanup_deletes_exactly_the_maps_backend_ids_in_one_call(tmp_path):
 
 def test_U70_cleanup_succeeds_when_count_afterwards_is_zero(tmp_path):
     _write_map(tmp_path)
-    rest = FakeRest(counts=(19, 0))
+    rest = FakeRest(counts=(0,))
     ops.cleanup(tmp_path, rest)
     assert rest.calls[-1] == ("count",)
+
+
+def test_U71_cleanup_fails_naming_wipe_when_count_afterwards_is_above_zero(tmp_path):
+    _write_map(tmp_path)
+    rest = FakeRest(counts=(25, 6))
+    with pytest.raises(Stop) as excinfo:
+        ops.cleanup(tmp_path, rest)
+    assert "wipe" in str(excinfo.value)
+    assert "\n" not in str(excinfo.value)
