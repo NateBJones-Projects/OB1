@@ -40,7 +40,10 @@ def wipe(rest, read_line, write) -> None:
 
 
 def scan(run_dir, credentials) -> List[str]:
-    needles = [credentials.mcp_key.encode("utf-8")]
+    needles = [
+        credentials.mcp_key.encode("utf-8"),
+        credentials.service_role_key.encode("utf-8"),
+    ]
     hits = []
     for path in sorted(Path(run_dir).rglob("*")):
         if path.is_file():

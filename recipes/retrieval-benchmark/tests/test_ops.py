@@ -152,3 +152,8 @@ def test_U78_scan_reports_a_file_containing_the_mcp_key(tmp_path):
     (tmp_path / "leak.txt").write_text("x " + env.MCP_KEY + " y", encoding="utf-8")
     hits = ops.scan(tmp_path, _creds())
     assert hits == [str(tmp_path / "leak.txt")]
+
+
+def test_U79_scan_reports_a_file_containing_the_service_role_key(tmp_path):
+    (tmp_path / "leak.txt").write_text(env.SERVICE_ROLE_KEY, encoding="utf-8")
+    assert ops.scan(tmp_path, _creds()) == [str(tmp_path / "leak.txt")]
