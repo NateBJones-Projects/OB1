@@ -10,7 +10,7 @@ from harness.consumer import Consumer
 from harness.types import ConsumerReply, Stop, TransportError
 from tests.helpers import env, paths
 from tests.helpers.fake_openrouter import PROVIDER, SERVED_MODEL, USAGE, FakeOpenRouter
-from tests.helpers.fake_transport import FakeTransport, json_response
+from tests.helpers.fake_transport import FakeTransport, json_response, refuse
 
 
 def make(router=None, model=env.CONSUMER_MODEL, settings=None, timeout=11, key=env.OPENROUTER_KEY):
@@ -145,3 +145,10 @@ def test_U59_extra_body_fields_leave_the_reply_equal_to_the_allowed_fields_alone
     ok = reply_for("supported")
     assert ok == ConsumerReply("supported", "supported", SERVED_MODEL, PROVIDER, USAGE, None)
     assert not any("gen-fake-0001" in str(v) or "user_fake" in str(v) for v in vars(ok).values())
+
+
+def test_U60_transport_error_records_its_message_with_no_label():
+    transport = FakeTransport()
+    transport.route("POST", env.OPENROUTER_BASE, refuse)
+    consumer_ = Consumer(env.OPENROUTER_KEY, env.CONSUMER_MODEL, {}, transport, 11)
+    assert consumer_.decide(QUESTION, ["e"]) == ConsumerReply(None, None, None, None, None, "connection refused")

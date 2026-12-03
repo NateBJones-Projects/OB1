@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from .types import ConsumerReply, Stop
+from .types import ConsumerReply, Stop, TransportError
 
 BASE = "https://openrouter.ai/api/v1"
 LABELS = ("supported", "insufficient_evidence")
@@ -43,7 +43,10 @@ class Consumer:
             {"role": "user", "content": user},
         ]
         headers = {"authorization": "Bearer " + self.api_key, "content-type": "application/json"}
-        response = self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)
+        try:
+            response = self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)
+        except TransportError as err:
+            return ConsumerReply(None, None, None, None, None, str(err))
         answer = json.loads(response.body.decode("utf-8"))
         if "error" in answer:
             return ConsumerReply(None, None, None, None, None, answer["error"]["message"])
