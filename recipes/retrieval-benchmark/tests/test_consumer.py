@@ -115,3 +115,13 @@ def test_U55_capitalised_content_gives_no_label_and_keeps_the_reply():
 def test_U56_trailing_period_content_gives_no_label_and_keeps_the_reply():
     content = "supported."
     assert reply_for(content) == ConsumerReply(None, content, SERVED_MODEL, PROVIDER, USAGE, None)
+
+
+def test_U57_success_records_exactly_reply_text_model_provider_and_usage():
+    consumer_, _, _ = make(FakeOpenRouter(replies={QUESTION: "supported"}))
+    reply = consumer_.decide(QUESTION, ["e"])
+    assert reply.reply_text == "supported"
+    assert reply.served_model == SERVED_MODEL
+    assert reply.provider == PROVIDER
+    assert reply.usage == USAGE
+    assert reply.error_message is None
