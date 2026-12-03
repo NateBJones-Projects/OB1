@@ -214,7 +214,6 @@ def test_A11_a_label_that_is_not_exact_stops_and_keeps_the_reply(tmp_path):
     assert "Supported." in replies
 
 
-@todo
 def test_A12_a_completed_run_directory_holds_every_artifact_with_matching_digests(world):
     code = world.run()
 
