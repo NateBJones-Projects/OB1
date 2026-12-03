@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from .types import Credentials
+import os
+
+from .types import Credentials, Stop
 
 _FIELDS = (
     ("OB1_MCP_URL", "mcp_url"),
@@ -14,6 +16,9 @@ _FIELDS = (
 
 
 def _read_env_file(path):
+    mode = os.stat(path).st_mode & 0o777
+    if mode & 0o077:
+        raise Stop("env file mode %04o grants group or other access; run chmod 600 on it" % mode)
     values = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:

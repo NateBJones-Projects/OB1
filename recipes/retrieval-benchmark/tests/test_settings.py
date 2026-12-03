@@ -44,3 +44,14 @@ def test_U63_environment_wins_over_env_file(tmp_path):
 def test_U64_env_file_with_mode_600_is_accepted(tmp_path):
     path = _write_env_file(tmp_path, "OB1_MCP_KEY=file-key\n", mode=0o600)
     assert settings.load_credentials({}, str(path)).mcp_key == "file-key"
+
+
+def test_U65_env_file_with_group_or_other_bits_is_refused(tmp_path):
+    for mode, shown in ((0o640, "0640"), (0o604, "0604")):
+        path = _write_env_file(tmp_path, "OB1_MCP_KEY=secret-value-xyz\n", mode=mode)
+        with pytest.raises(Stop) as excinfo:
+            settings.load_credentials({}, str(path))
+        message = str(excinfo.value)
+        assert shown in message
+        assert "secret-value-xyz" not in message
+        assert "\n" not in message
