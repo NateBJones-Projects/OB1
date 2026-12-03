@@ -125,3 +125,13 @@ def test_U57_success_records_exactly_reply_text_model_provider_and_usage():
     assert reply.provider == PROVIDER
     assert reply.usage == USAGE
     assert reply.error_message is None
+
+
+def error_reply(status, body):
+    consumer_, _, _ = make(FakeOpenRouter(errors={QUESTION: (status, body)}))
+    return consumer_.decide(QUESTION, ["e"])
+
+
+def test_U58_error_body_records_only_the_error_message():
+    body = {"error": {"message": "Insufficient credits", "code": 402}}
+    assert error_reply(402, body) == ConsumerReply(None, None, None, None, None, "Insufficient credits")

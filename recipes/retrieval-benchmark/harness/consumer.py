@@ -45,6 +45,8 @@ class Consumer:
         headers = {"authorization": "Bearer " + self.api_key, "content-type": "application/json"}
         response = self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)
         answer = json.loads(response.body.decode("utf-8"))
+        if "error" in answer:
+            return ConsumerReply(None, None, None, None, None, answer["error"]["message"])
         content = answer["choices"][0]["message"]["content"]
         label = content if content in LABELS else None
         return ConsumerReply(label, content, answer.get("model"), answer.get("provider"), answer.get("usage"), None)
