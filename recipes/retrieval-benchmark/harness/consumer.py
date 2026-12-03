@@ -35,12 +35,11 @@ class Consumer:
 
     def decide(self, question, evidence) -> ConsumerReply:
         user = json.dumps({"question": question, "evidence": evidence}, ensure_ascii=False)
-        body = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": PROMPT_TEXT},
-                {"role": "user", "content": user},
-            ],
-        }
+        body = dict(self.settings)
+        body["model"] = self.model
+        body["messages"] = [
+            {"role": "system", "content": PROMPT_TEXT},
+            {"role": "user", "content": user},
+        ]
         headers = {"authorization": "Bearer " + self.api_key, "content-type": "application/json"}
         self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)

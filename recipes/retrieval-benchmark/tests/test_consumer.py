@@ -67,3 +67,13 @@ def test_U49_decide_sends_model_system_prompt_and_json_user_message():
         {"role": "system", "content": consumer.PROMPT_TEXT},
         {"role": "user", "content": json.dumps({"question": QUESTION, "evidence": evidence}, ensure_ascii=False)},
     ]
+
+
+def test_U50_consumer_settings_are_merged_into_the_request_body():
+    settings = {"max_tokens": 16, "reasoning": {"effort": "low"}}
+    consumer_, transport, _ = make(settings=settings)
+    consumer_.decide(QUESTION, ["e"])
+    body = chat_requests(transport)[0].json()
+    assert body["max_tokens"] == 16
+    assert body["reasoning"] == {"effort": "low"}
+    assert body["model"] == env.CONSUMER_MODEL
