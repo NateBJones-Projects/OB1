@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .types import ConsumerReply
+from .types import ConsumerReply, Stop
 
 BASE = "https://openrouter.ai/api/v1"
 PROMPT_VERSION = "ob1-consumer-v1"
@@ -27,7 +27,9 @@ class Consumer:
         self.timeout = timeout
 
     def check_key(self) -> None:
-        self.transport("GET", BASE + "/key", {"authorization": "Bearer " + self.api_key}, None, self.timeout)
+        response = self.transport("GET", BASE + "/key", {"authorization": "Bearer " + self.api_key}, None, self.timeout)
+        if response.status != 200:
+            raise Stop("OpenRouter key check answered %d" % response.status, False)
 
     def decide(self, question, evidence) -> ConsumerReply:
         raise NotImplementedError("Consumer.decide")

@@ -34,3 +34,13 @@ def test_U47_check_key_sends_get_key_with_bearer_and_passes_on_200():
     assert (request.method, request.url) == ("GET", env.OPENROUTER_BASE + "/key")
     assert request.header("authorization") == "Bearer " + env.OPENROUTER_KEY
     assert request.timeout == 11
+
+
+def test_U48_check_key_on_401_stops_with_rows_not_loaded():
+    wrong = "sk-or-wrong-9999"
+    consumer_, _, _ = make(key=wrong)
+    with pytest.raises(Stop) as stop:
+        consumer_.check_key()
+    assert stop.value.rows_loaded is False
+    assert "401" in stop.value.reason
+    assert wrong not in stop.value.reason
