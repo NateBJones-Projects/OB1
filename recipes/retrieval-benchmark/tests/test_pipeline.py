@@ -601,3 +601,15 @@ def test_U119_ok_cases_list_fixture_ids_without_scores_and_error_cases_are_empty
             assert case == {"case_id": "c-exact", "status": "error", "results": [], "reported_outcome": None}
         else:
             assert case == contract[case["case_id"]], case["case_id"]
+
+
+def test_U108_both_rows_of_the_delivery_pair_keep_their_ranked_slots(tmp_path):
+    ranking = ["r-delivery-b", "r-filler-a", "r-delivery-a"]
+    world = World(tmp_path, brain=FakeBrain(search_results={question_text("c-paraphrase"): ranking}))
+
+    world.run()
+
+    case = next(c for c in world.json("observations.json")["cases"] if c["case_id"] == "c-paraphrase")
+    assert [r["record_id"] for r in case["results"]] == ranking
+    asked = next(i for i in consumer_inputs(world) if i["question"] == question_text("c-paraphrase"))
+    assert asked["evidence"] == [fixture_text(i) for i in ranking]
