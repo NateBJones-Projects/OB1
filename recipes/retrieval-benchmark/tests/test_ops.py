@@ -66,3 +66,11 @@ def test_U71_cleanup_fails_naming_wipe_when_count_afterwards_is_above_zero(tmp_p
         ops.cleanup(tmp_path, rest)
     assert "wipe" in str(excinfo.value)
     assert "\n" not in str(excinfo.value)
+
+
+def test_U72_cleanup_without_a_map_fails_before_any_request(tmp_path):
+    rest = FakeRest()
+    with pytest.raises(Stop) as excinfo:
+        ops.cleanup(tmp_path, rest)
+    assert "verified-map.json" in str(excinfo.value)
+    assert rest.calls == []

@@ -10,7 +10,10 @@ from .types import Stop
 
 
 def cleanup(run_dir, rest) -> None:
-    entries = json.loads((Path(run_dir) / "verified-map.json").read_text(encoding="utf-8"))
+    map_path = Path(run_dir) / "verified-map.json"
+    if not map_path.is_file():
+        raise Stop("no verified-map.json in the run directory; nothing was deleted (use wipe to clear the brain)")
+    entries = json.loads(map_path.read_text(encoding="utf-8"))
     rest.delete_ids([entry["backend_id"] for entry in entries])
     remaining = rest.count()
     if remaining != 0:
