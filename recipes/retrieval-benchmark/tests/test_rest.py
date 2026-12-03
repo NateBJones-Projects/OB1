@@ -68,3 +68,11 @@ def test_U38_export_sends_select_id_content_and_returns_the_array_unchanged():
     (request,) = transport.requests
     assert request.method == "GET"
     assert request.url == env.SUPABASE_URL + THOUGHTS + "?select=id,content"
+
+
+def test_U39_embedding_dimensions_counts_a_json_array_embedding():
+    client, transport, brain = make(brain=FakeBrain(embedding_as_text=False, dimensions=8))
+    brain.add_rows(1)
+    assert client.embedding_dimensions() == 8
+    (request,) = transport.requests
+    assert request.url == env.SUPABASE_URL + THOUGHTS + "?select=embedding&limit=1"
