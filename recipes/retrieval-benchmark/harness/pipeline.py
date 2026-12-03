@@ -104,9 +104,10 @@ def run(options, deps) -> int:
             "cases": cases,
         }
         _write_json(options.run_dir / "capture.json", capture)
+        texts = {row["id"]: row["content"] for row in exported}
         for case, question in zip(cases, _fixture(options, "questions.json")):
             if case["outcome"] == "ok":
-                deps.consumer.decide(question["question"], [])
+                deps.consumer.decide(question["question"], [texts[i] for i in case["returned_ids"]])
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)

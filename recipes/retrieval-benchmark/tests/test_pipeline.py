@@ -430,3 +430,18 @@ def test_U136_a_search_text_without_a_results_list_is_an_error_case_with_the_raw
         assert case["response_text"] == text, text
         assert case["returned_ids"] == [], text
         assert target not in [i["question"] for i in consumer_inputs(world)], text
+
+
+def fixture_text(fixture_id):
+    return next(r["text"] for r in paths.corpus() if r["id"] == fixture_id)
+
+
+def test_U107_the_evidence_is_the_stored_texts_of_the_returned_ids_in_returned_order(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    by_question = {i["question"]: i["evidence"] for i in consumer_inputs(world)}
+    for question in paths.questions():
+        ranking = paths.contract_cases()[question["case_id"]]["results"]
+        assert by_question[question["question"]] == [fixture_text(r["record_id"]) for r in ranking], question["case_id"]
