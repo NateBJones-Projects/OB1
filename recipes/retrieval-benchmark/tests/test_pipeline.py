@@ -120,3 +120,12 @@ def test_U89_a_missing_required_tool_stops_with_no_capture_thought_sent(tmp_path
         assert code == 1
         assert [r.method for r in world.transport.requests] == ["POST"], missing
         assert json.loads(world.transport.requests[0].body)["method"] == "tools/list"
+
+
+def test_U90_a_failing_openrouter_key_check_stops_before_the_count(tmp_path):
+    world = World(tmp_path, router=FakeOpenRouter(key_status=402))
+
+    code = world.run()
+
+    assert code == 1
+    assert [r.method for r in world.transport.requests] == ["POST", "GET"]

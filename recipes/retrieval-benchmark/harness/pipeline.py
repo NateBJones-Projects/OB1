@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .consumer import PROMPT_VERSION
+from .types import Stop
 
 HARNESS_VERSION = "1"
 
@@ -55,8 +56,11 @@ def run(options, deps) -> int:
         "prompt_version": PROMPT_VERSION,
     }
     (options.run_dir / "run.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    if not {"capture_thought", "search"} <= set(deps.mcp.list_tools()):
+    try:
+        if not {"capture_thought", "search"} <= set(deps.mcp.list_tools()):
+            return 1
+        deps.consumer.check_key()
+        deps.rest.count()
+    except Stop:
         return 1
-    deps.consumer.check_key()
-    deps.rest.count()
     return 1
