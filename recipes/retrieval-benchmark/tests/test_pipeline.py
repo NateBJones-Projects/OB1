@@ -106,3 +106,17 @@ def test_U88_preflight_runs_tools_list_then_the_key_check_then_the_count(tmp_pat
         ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts"),
     ]
     assert json.loads(world.transport.requests[0].body)["method"] == "tools/list"
+
+
+def test_U89_a_missing_required_tool_stops_with_no_capture_thought_sent(tmp_path):
+    for missing in ("capture_thought", "search"):
+        folder = tmp_path / missing
+        folder.mkdir()
+        tools = [name for name in ("search", "fetch", "capture_thought", "list_thoughts") if name != missing]
+        world = World(folder, brain=FakeBrain(tools=tools))
+
+        code = world.run()
+
+        assert code == 1
+        assert [r.method for r in world.transport.requests] == ["POST"], missing
+        assert json.loads(world.transport.requests[0].body)["method"] == "tools/list"
