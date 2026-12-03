@@ -192,3 +192,11 @@ def test_U83_scan_output_lists_paths_only_never_the_matched_text(tmp_path, capsy
     for secret in (env.MCP_KEY, env.JWT_LIKE, "prefix"):
         assert all(secret not in hit for hit in hits)
         assert secret not in out.out and secret not in out.err
+
+
+def test_U84_scan_on_a_clean_directory_returns_no_hit(tmp_path):
+    (tmp_path / "a.txt").write_text("nothing secret", encoding="utf-8")
+    sub = tmp_path / "nested"
+    sub.mkdir()
+    (sub / "b.json").write_text('{"ok": true}', encoding="utf-8")
+    assert ops.scan(tmp_path, _creds()) == []
