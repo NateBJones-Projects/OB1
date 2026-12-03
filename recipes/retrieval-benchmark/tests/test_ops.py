@@ -162,3 +162,11 @@ def test_U79_scan_reports_a_file_containing_the_service_role_key(tmp_path):
 def test_U80_scan_reports_a_file_containing_the_openrouter_key(tmp_path):
     (tmp_path / "leak.txt").write_text(env.OPENROUTER_KEY, encoding="utf-8")
     assert ops.scan(tmp_path, _creds()) == [str(tmp_path / "leak.txt")]
+
+
+def test_U81_scan_reports_a_file_containing_the_key_value_from_the_mcp_url(tmp_path):
+    url_key = "urlkeyvalue0123456789"
+    creds = _creds(mcp_url=env.MCP_URL + "?key=" + url_key)
+    (tmp_path / "leak.txt").write_text("saw " + url_key + " here", encoding="utf-8")
+    (tmp_path / "clean.txt").write_text("only the host " + env.MCP_HOST, encoding="utf-8")
+    assert ops.scan(tmp_path, creds) == [str(tmp_path / "leak.txt")]

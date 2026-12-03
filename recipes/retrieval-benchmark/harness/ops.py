@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import List
+from urllib.parse import parse_qs, urlsplit
 
 from .types import Stop
 
@@ -45,6 +46,8 @@ def scan(run_dir, credentials) -> List[str]:
         credentials.service_role_key.encode("utf-8"),
         credentials.openrouter_key.encode("utf-8"),
     ]
+    for value in parse_qs(urlsplit(credentials.mcp_url).query).get("key", []):
+        needles.append(value.encode("utf-8"))
     hits = []
     for path in sorted(Path(run_dir).rglob("*")):
         if path.is_file():
