@@ -166,6 +166,8 @@ def run(options, deps) -> int:
         dimensions = deps.rest.embedding_dimensions()
         meta.update(finished_at=deps.clock(), status="complete", stop_reason=None, embedding_dimensions=dimensions)
         _write_json(options.run_dir / "run.json", meta)
+        report = json.loads(scored.stdout)
+        (options.run_dir / "provenance.md").write_text(_provenance_md(options, meta, decided, report), encoding="utf-8")
         return 0
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
@@ -181,6 +183,31 @@ def _guard(step, call):
         raise Stop("%s failed: %s" % (step, err))
     except (ValueError, KeyError, TypeError):
         raise Stop("%s returned an answer that could not be read" % step)
+
+
+_HEADLINE = ("recall_at_5", "recall_at_10", "insufficient_evidence_accuracy", "decision_accuracy")
+
+
+def _provenance_md(options, meta, decided, report):
+    served = sorted({entry["served_model"] for entry in decided if "served_model" in entry})
+    lines = [
+        "# Run provenance",
+        "",
+        "- target: %s (%s)" % (meta["target"], meta["identifier"]),
+        "- backend revision: %s" % options.backend_revision,
+        "- embedding model: %s (%s dimensions)" % (options.embedding_model, meta["embedding_dimensions"]),
+        "- consumer model requested: %s" % options.consumer_model,
+        "- consumer model served: %s" % ", ".join(served),
+        "- capture.json sha256: %s" % _sha256(options.run_dir / "capture.json"),
+        "- verified-map.json sha256: %s" % _sha256(options.run_dir / "verified-map.json"),
+        "",
+        "## Headline metrics",
+        "",
+    ]
+    for name in _HEADLINE:
+        metric = report["metrics"][name]
+        lines.append("- %s: %g/%d" % (name, metric["numerator"], metric["denominator"]))
+    return "\n".join(lines) + "\n"
 
 
 def _observed(case, labels, fixture_ids):

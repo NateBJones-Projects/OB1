@@ -671,3 +671,20 @@ def test_U122_run_json_is_rewritten_once_at_the_end_as_complete_with_the_measure
         "stop_reason": None,
         "embedding_dimensions": 384,
     }
+
+
+def test_U123_provenance_md_names_the_backend_models_digests_and_headline_metrics(tmp_path):
+    world = World(tmp_path, brain=FakeBrain(dimensions=384))
+
+    world.run()
+
+    text = (world.run_dir / "provenance.md").read_text(encoding="utf-8")
+    metrics = world.json("report.json")["metrics"]
+    expected = [
+        "cloud", env.PROJECT_REF, env.REVISION, env.EMBEDDING_MODEL, "384", env.CONSUMER_MODEL, SERVED_MODEL,
+        sha256_of(world.run_dir / "capture.json"), sha256_of(world.run_dir / "verified-map.json"),
+    ]
+    for name in ("recall_at_5", "recall_at_10", "insufficient_evidence_accuracy", "decision_accuracy"):
+        expected.append("%s: %g/%d" % (name, metrics[name]["numerator"], metrics[name]["denominator"]))
+    for needle in expected:
+        assert needle in text, needle
