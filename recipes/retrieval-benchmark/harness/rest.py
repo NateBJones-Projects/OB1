@@ -48,4 +48,4 @@ class RestClient:
         self._send("DELETE", "id=in.(%s)" % ",".join(ids))
 
     def delete_all(self) -> None:
-        raise NotImplementedError("RestClient.delete_all")
+        self._send("DELETE", "id=not.is.null")

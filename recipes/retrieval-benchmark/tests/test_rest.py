@@ -101,3 +101,14 @@ def test_U42_delete_ids_with_no_ids_raises_without_sending_a_request():
     with pytest.raises(ValueError):
         client.delete_ids([])
     assert transport.requests == []
+
+
+def test_U43_delete_all_sends_the_not_null_id_filter():
+    client, transport, brain = make()
+    brain.add_rows(3)
+    client.delete_all()
+    (request,) = transport.requests
+    assert request.method == "DELETE"
+    assert request.path == THOUGHTS
+    assert request.query == [("id", "not.is.null")]
+    assert brain.rows == []
