@@ -33,6 +33,16 @@ class _Parser(argparse.ArgumentParser):
         raise _Usage(message)
 
 
+def _json_object(text):
+    try:
+        value = json.loads(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be valid JSON")
+    if not isinstance(value, dict):
+        raise argparse.ArgumentTypeError("must be a JSON object")
+    return value
+
+
 def _parser():
     parser = _Parser(prog="live_run.py")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -42,7 +52,7 @@ def _parser():
     run.add_argument("--backend-revision", required=True)
     run.add_argument("--embedding-model", required=True)
     run.add_argument("--consumer-model", required=True)
-    run.add_argument("--consumer-settings", default='{"max_tokens": 32}')
+    run.add_argument("--consumer-settings", type=_json_object, default='{"max_tokens": 32}')
     for name in ("cleanup", "wipe", "scan"):
         commands.add_parser(name)
     return parser
@@ -67,7 +77,7 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
         backend_revision=args.backend_revision,
         embedding_model=args.embedding_model,
         consumer_model=args.consumer_model,
-        consumer_settings=json.loads(args.consumer_settings),
+        consumer_settings=args.consumer_settings,
         timeout=timeout,
         folder=FOLDER,
         python=sys.executable,

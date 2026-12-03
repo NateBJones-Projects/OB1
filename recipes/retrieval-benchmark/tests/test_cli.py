@@ -93,3 +93,14 @@ def test_U129_consumer_settings_default_to_max_tokens_32_and_are_merged_into_the
     assert json.loads((first.run_dir / "run.json").read_text(encoding="utf-8"))["consumer_settings"] == {"max_tokens": 32}
     assert json.loads((second.run_dir / "run.json").read_text(encoding="utf-8"))["consumer_settings"] == {
         "max_tokens": 8, "temperature": 0}
+
+
+def test_U128_invalid_consumer_settings_exit_2_before_any_network_call(tmp_path):
+    for bad in ("{not json", "[1, 2]"):
+        cli = Cli(tmp_path)
+
+        code = cli.run(**{"--consumer-settings": bad})
+
+        assert code == 2, bad
+        assert cli.transport.requests == [], bad
+        assert not cli.run_dir.exists(), bad
