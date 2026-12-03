@@ -53,3 +53,8 @@ def test_U36_count_reads_total_from_content_range_after_head_with_prefer():
     assert request.method == "HEAD"
     assert request.url == env.SUPABASE_URL + THOUGHTS + "?select=id"
     assert request.header("prefer") == "count=exact"
+
+
+def test_U37_count_reads_zero_from_content_range():
+    client, _, _ = make()
+    assert client.count() == 0
