@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, Callable
+
+from .consumer import PROMPT_VERSION
+
+HARNESS_VERSION = "1"
 
 
 @dataclass
@@ -36,4 +41,19 @@ class Deps:
 def run(options, deps) -> int:
     if options.run_dir.exists():
         return 1
-    raise NotImplementedError("pipeline.run")
+    options.run_dir.mkdir(parents=True)
+    meta = {
+        "harness_version": HARNESS_VERSION,
+        "started_at": deps.clock(),
+        "target": options.target,
+        "identifier": deps.rest.identifier(),
+        "mcp_host": options.mcp_host,
+        "backend_revision": options.backend_revision,
+        "embedding_model": options.embedding_model,
+        "consumer_model": options.consumer_model,
+        "consumer_settings": options.consumer_settings,
+        "prompt_version": PROMPT_VERSION,
+    }
+    (options.run_dir / "run.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    deps.mcp.list_tools()
+    return 1

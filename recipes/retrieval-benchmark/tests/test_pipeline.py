@@ -40,13 +40,21 @@ class World:
             python=sys.executable,
             mcp_host=env.MCP_HOST,
         )
+        self.first_request_run_json = None
         self.deps = pipeline.Deps(
-            mcp=McpClient(env.MCP_URL, env.MCP_KEY, self.transport, TIMEOUT),
-            rest=RestClient(env.SUPABASE_URL, env.SERVICE_ROLE_KEY, self.transport, TIMEOUT),
-            consumer=Consumer(env.OPENROUTER_KEY, env.CONSUMER_MODEL, {"max_tokens": 32}, self.transport, TIMEOUT),
+            mcp=McpClient(env.MCP_URL, env.MCP_KEY, self._spy, TIMEOUT),
+            rest=RestClient(env.SUPABASE_URL, env.SERVICE_ROLE_KEY, self._spy, TIMEOUT),
+            consumer=Consumer(env.OPENROUTER_KEY, env.CONSUMER_MODEL, {"max_tokens": 32}, self._spy, TIMEOUT),
             clock=lambda: CLOCK,
             run_child=run_child or subprocess.run,
         )
+
+    def _spy(self, method, url, headers, body, timeout):
+        """The transport the clients use: notes what run.json held at the first request."""
+        if not self.transport.requests:
+            path = self.run_dir / "run.json"
+            self.first_request_run_json = path.read_text(encoding="utf-8") if path.exists() else None
+        return self.transport(method, url, headers, body, timeout)
 
     def run(self):
         return pipeline.run(self.options, self.deps)
@@ -65,3 +73,22 @@ def test_U86_an_existing_run_directory_is_refused_before_any_network_call(tmp_pa
     assert code == 1
     assert world.transport.requests == []
     assert (world.run_dir / "verified-map.json").read_text(encoding="utf-8") == "[]\n"
+
+
+def test_U87_run_json_is_written_before_any_network_call(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    assert json.loads(world.first_request_run_json) == {
+        "harness_version": "1",
+        "started_at": CLOCK,
+        "target": "cloud",
+        "identifier": env.PROJECT_REF,
+        "mcp_host": env.MCP_HOST,
+        "backend_revision": env.REVISION,
+        "embedding_model": env.EMBEDDING_MODEL,
+        "consumer_model": env.CONSUMER_MODEL,
+        "consumer_settings": {"max_tokens": 32},
+        "prompt_version": "ob1-consumer-v1",
+    }
