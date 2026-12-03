@@ -83,9 +83,10 @@ def run(options, deps) -> int:
             request = {"name": "search", "arguments": {"query": question["question"]}}
             outcome = deps.mcp.call_tool("search", request["arguments"])
             case = {"case_id": question["case_id"], "request": request}
-            if outcome.ok:
+            returned = _returned_ids(outcome.text) if outcome.ok else None
+            if returned is not None:
                 case.update(outcome="ok", response_text=outcome.text, is_error=outcome.is_error,
-                            returned_ids=[row["id"] for row in json.loads(outcome.text)["results"]])
+                            returned_ids=returned)
             else:
                 case["outcome"] = "error"
                 for name, value in (("response_text", outcome.text), ("is_error", outcome.is_error),
@@ -120,6 +121,15 @@ def _guard(step, call):
         raise Stop("%s failed: %s" % (step, err))
     except (ValueError, KeyError, TypeError):
         raise Stop("%s returned an answer that could not be read" % step)
+
+
+def _returned_ids(text):
+    """The backend IDs of a search reply, or None when it is not an object with a results list."""
+    try:
+        results = json.loads(text)["results"]
+        return [row["id"] for row in results] if isinstance(results, list) else None
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def _last_line(text):

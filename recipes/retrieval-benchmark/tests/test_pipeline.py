@@ -15,7 +15,7 @@ from harness.rest import RestClient
 from tests.helpers import env, paths
 from tests.helpers.fake_brain import FakeBrain
 from tests.helpers.fake_openrouter import FakeOpenRouter
-from tests.helpers.fake_transport import FakeTransport, refuse
+from tests.helpers.fake_transport import FakeTransport, json_response, refuse
 
 CLOCK = "2026-12-03T00:00:00Z"
 TIMEOUT = 60.0
@@ -404,3 +404,29 @@ def test_U106_the_consumer_input_holds_only_the_question_and_evidence_texts(tmp_
         content = raw["messages"][-1]["content"]
         assert "brain.test/thought" not in content
         assert not [i for i in fixture_ids + backend_ids if i in content]
+
+
+def test_U136_a_search_text_without_a_results_list_is_an_error_case_with_the_raw_text_kept(tmp_path):
+    target = question_text("c-exact")
+    for text in ("not json at all", "[]", '{"results": "none"}', '{"hits": []}'):
+        folder = tmp_path / str(abs(hash(text)))
+        folder.mkdir()
+        world = World(folder)
+        brain_handler = world.brain._mcp
+
+        def odd_search(request, brain_handler=brain_handler, text=text):
+            message = request.json()
+            if message.get("method") == "tools/call" and message["params"]["arguments"].get("query") == target:
+                result = {"content": [{"type": "text", "text": text}]}
+                return json_response({"jsonrpc": "2.0", "id": message["id"], "result": result})
+            return brain_handler(request)
+
+        world.override("POST", env.MCP_URL, odd_search)
+
+        world.run()
+
+        case = capture_case(world, "c-exact")
+        assert case["outcome"] == "error", text
+        assert case["response_text"] == text, text
+        assert case["returned_ids"] == [], text
+        assert target not in [i["question"] for i in consumer_inputs(world)], text
