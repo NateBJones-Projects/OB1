@@ -466,3 +466,11 @@ def test_U109_an_unknown_returned_id_stops_before_observations(tmp_path):
     code = world.run()
 
     assert_stopped_before_observations(world, code, ["c-exact", UNKNOWN_ID])
+
+
+def test_U110_a_repeated_returned_id_within_a_case_stops_before_observations(tmp_path):
+    world = World(tmp_path, brain=FakeBrain(search_results={question_text("c-exact"): ["r-weather", "r-weather"]}))
+
+    code = world.run()
+
+    assert_stopped_before_observations(world, code, ["c-exact", world.brain.backend_id_for_fixture("r-weather"), "more than once"])
