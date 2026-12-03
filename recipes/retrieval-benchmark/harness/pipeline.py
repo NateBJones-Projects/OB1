@@ -34,4 +34,6 @@ class Deps:
 
 
 def run(options, deps) -> int:
+    if options.run_dir.exists():
+        return 1
     raise NotImplementedError("pipeline.run")
