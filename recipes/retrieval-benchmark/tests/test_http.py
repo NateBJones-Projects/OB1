@@ -1,6 +1,7 @@
 """urllib_transport against a loopback http.server (the only socket any test opens)."""
 
 import contextlib
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -52,3 +53,16 @@ def test_U17_http_header_names_come_back_lower_cased():
     assert response.headers["content-range"] == "0-4/5"
     assert response.headers["x-mixed-case"] == "v"
     assert not any(name != name.lower() for name in response.headers)
+
+
+def closed_port_url():
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return "http://127.0.0.1:%d/" % port
+
+
+def test_U18_http_refused_connection_raises_transport_error():
+    with pytest.raises(TransportError):
+        urllib_transport("GET", closed_port_url(), {}, None, 5)

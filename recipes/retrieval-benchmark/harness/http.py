@@ -5,7 +5,7 @@ from __future__ import annotations
 import urllib.error
 import urllib.request
 
-from .types import Response
+from .types import Response, TransportError
 
 
 def _lower(headers):
@@ -19,3 +19,5 @@ def urllib_transport(method, url, headers, body, timeout) -> Response:
             return Response(answer.status, _lower(answer.headers), answer.read())
     except urllib.error.HTTPError as answer:
         return Response(answer.code, _lower(answer.headers), answer.read())
+    except (urllib.error.URLError, OSError) as err:
+        raise TransportError("request failed: %s" % type(err).__name__) from None
