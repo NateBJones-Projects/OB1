@@ -77,6 +77,8 @@ def run(options, deps) -> int:
         )
         if verified.returncode != 0:
             raise Stop("verify_mapping.py failed: %s" % _last_line(verified.stderr), True)
+        for question in _fixture(options, "questions.json"):
+            deps.mcp.call_tool("search", {"query": question["question"]})
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)

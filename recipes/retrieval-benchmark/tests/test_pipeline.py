@@ -281,3 +281,21 @@ def test_U98_verified_map_holds_exactly_the_bytes_the_child_wrote(tmp_path):
 
     assert len(written) >= 1
     assert (world.run_dir / "verified-map.json").read_bytes() == written[0]
+
+
+def search_calls(world):
+    return [
+        r.json()["params"]
+        for r in world.transport.sent("POST", env.MCP_URL)
+        if r.json().get("method") == "tools/call" and r.json()["params"]["name"] == "search"
+    ]
+
+
+def test_U100_the_ten_searches_follow_the_questions_order_with_only_the_query(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    assert search_calls(world) == [
+        {"name": "search", "arguments": {"query": q["question"]}} for q in paths.questions()
+    ]
