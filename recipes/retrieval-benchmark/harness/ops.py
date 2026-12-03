@@ -43,6 +43,7 @@ def scan(run_dir, credentials) -> List[str]:
     needles = [
         credentials.mcp_key.encode("utf-8"),
         credentials.service_role_key.encode("utf-8"),
+        credentials.openrouter_key.encode("utf-8"),
     ]
     hits = []
     for path in sorted(Path(run_dir).rglob("*")):
