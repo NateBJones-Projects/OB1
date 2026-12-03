@@ -43,7 +43,7 @@ class RestClient:
         return len(vector)
 
     def delete_ids(self, ids) -> None:
-        raise NotImplementedError("RestClient.delete_ids")
+        self._send("DELETE", "id=in.(%s)" % ",".join(ids))
 
     def delete_all(self) -> None:
         raise NotImplementedError("RestClient.delete_all")

@@ -82,3 +82,15 @@ def test_U40_embedding_dimensions_counts_a_pgvector_text_embedding():
     client, _, brain = make(brain=FakeBrain(embedding_as_text=True, dimensions=8))
     brain.add_rows(1)
     assert client.embedding_dimensions() == 8
+
+
+def test_U41_delete_ids_sends_an_in_filter_naming_exactly_those_ids():
+    client, transport, brain = make()
+    brain.add_rows(3)
+    keep, drop_a, drop_b = [row["id"] for row in brain.rows]
+    client.delete_ids([drop_a, drop_b])
+    (request,) = transport.requests
+    assert request.method == "DELETE"
+    assert request.path == THOUGHTS
+    assert request.query == [("id", "in.(%s,%s)" % (drop_a, drop_b))]
+    assert [row["id"] for row in brain.rows] == [keep]
