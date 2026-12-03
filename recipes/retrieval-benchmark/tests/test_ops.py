@@ -182,3 +182,13 @@ def test_U82_scan_reports_files_containing_generic_key_shapes(tmp_path):
         (tmp_path / name).write_text(text, encoding="utf-8")
     (tmp_path / "clean.txt").write_text("plain text. v1.2.3 and a.b.c are not secrets", encoding="utf-8")
     assert ops.scan(tmp_path, _creds()) == sorted(str(tmp_path / n) for n in shapes)
+
+
+def test_U83_scan_output_lists_paths_only_never_the_matched_text(tmp_path, capsys):
+    (tmp_path / "leak.txt").write_text("prefix " + env.MCP_KEY + " " + env.JWT_LIKE, encoding="utf-8")
+    hits = ops.scan(tmp_path, _creds())
+    out = capsys.readouterr()
+    assert hits == [str(tmp_path / "leak.txt")]
+    for secret in (env.MCP_KEY, env.JWT_LIKE, "prefix"):
+        assert all(secret not in hit for hit in hits)
+        assert secret not in out.out and secret not in out.err
