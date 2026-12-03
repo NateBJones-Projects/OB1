@@ -1,15 +1,14 @@
 """Acceptance: User Story 2 through the real entry point, live_run.main, against fakes.
 
-Outer loop first (tasks T009): every test here starts as a skipped todo and its
-red is recorded with RUN_TODO=1. Stream P removes each skip in the commit that
-makes the test green (T031). The real verify_mapping.py and score.py run as
-child processes; MCP, REST and OpenRouter are the fakes in tests/helpers.
+These tests were written first, as skipped todos with their reds recorded, and
+each was enabled in the commit that made it pass. The real verify_mapping.py and
+score.py run as child processes; MCP, REST and OpenRouter are the fakes in
+tests/helpers.
 """
 
 import hashlib
 import io
 import json
-import os
 import subprocess
 import sys
 
