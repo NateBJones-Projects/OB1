@@ -180,7 +180,6 @@ def assert_stopped_before_observations(world, code):
     assert world.file("capture.json").exists()
 
 
-@todo
 def test_A8_an_unknown_result_id_stops_before_observations(tmp_path):
     brain = FakeBrain(search_results={question("c-exact"): ["00000000-0000-4000-8000-00000000dead"]})
     world = Harness(tmp_path, brain=brain)
