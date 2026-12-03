@@ -74,3 +74,24 @@ def test_U72_cleanup_without_a_map_fails_before_any_request(tmp_path):
         ops.cleanup(tmp_path, rest)
     assert "verified-map.json" in str(excinfo.value)
     assert rest.calls == []
+
+
+def test_U73_wipe_shows_identifier_and_count_before_asking():
+    rest = FakeRest(counts=(5,))
+    shown = []
+    events = []
+
+    def read_line():
+        events.append("read")
+        return "wrong\n"
+
+    def write(text):
+        events.append("write")
+        shown.append(text)
+
+    with pytest.raises(Stop):
+        ops.wipe(rest, read_line, write)
+    output = "".join(shown)
+    assert IDENTIFIER in output
+    assert "5" in output
+    assert events.index("write") < events.index("read")

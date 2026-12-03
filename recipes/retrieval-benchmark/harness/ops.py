@@ -23,7 +23,14 @@ def cleanup(run_dir, rest) -> None:
 
 
 def wipe(rest, read_line, write) -> None:
-    raise NotImplementedError("ops.wipe")
+    identifier = rest.identifier()
+    count = rest.count()
+    write("Target %s holds %d thought(s). Type the target identifier to delete them all: " % (identifier, count))
+    typed = read_line()
+    if typed.endswith("\n"):
+        typed = typed[:-1]
+    if typed != identifier:
+        raise Stop("input did not match the target identifier; nothing was deleted")
 
 
 def scan(run_dir, credentials) -> List[str]:
