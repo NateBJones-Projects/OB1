@@ -356,3 +356,18 @@ def test_U102_a_failed_search_is_recorded_as_an_error_and_gets_no_consumer_call(
     }
     asked = [json.loads(call["messages"][-1]["content"])["question"] for call in world.router.calls]
     assert failing not in asked
+
+
+def test_U103_the_cases_after_a_failed_one_still_run(tmp_path):
+    first = paths.questions()[0]
+    for kind in ("isError", "jsonrpc", "http", "transport"):
+        folder = tmp_path / kind
+        folder.mkdir()
+        world = World(folder, brain=FakeBrain(search_failures={first["question"]: kind}))
+
+        world.run()
+
+        assert len(search_calls(world)) == 10, kind
+        cases = world.json("capture.json")["cases"]
+        assert [c["outcome"] for c in cases] == ["error"] + ["ok"] * 9, kind
+        assert capture_case(world, first["case_id"])["returned_ids"] == [], kind
