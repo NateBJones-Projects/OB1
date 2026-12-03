@@ -234,10 +234,13 @@ class ChildRecorder:
 
     def __init__(self):
         self.commands = []
+        self.stdouts = []
 
     def __call__(self, args, **kwargs):
         self.commands.append(list(args))
-        return subprocess.run(args, **kwargs)
+        done = subprocess.run(args, **kwargs)
+        self.stdouts.append(done.stdout)
+        return done
 
 
 def test_U96_verify_mapping_runs_as_an_isolated_child_of_the_harness_interpreter(tmp_path):
@@ -613,3 +616,16 @@ def test_U108_both_rows_of_the_delivery_pair_keep_their_ranked_slots(tmp_path):
     assert [r["record_id"] for r in case["results"]] == ranking
     asked = next(i for i in consumer_inputs(world) if i["question"] == question_text("c-paraphrase"))
     assert asked["evidence"] == [fixture_text(i) for i in ranking]
+
+
+def test_U120_score_runs_as_an_isolated_child_and_its_stdout_becomes_report_json(tmp_path):
+    recorder = ChildRecorder()
+    world = World(tmp_path, run_child=recorder)
+
+    world.run()
+
+    assert recorder.commands[1] == [
+        sys.executable, "-I", "-B", str(paths.SCORE), "--observations", str(world.run_dir / "observations.json"),
+    ]
+    assert (world.run_dir / "report.json").read_text(encoding="utf-8") == recorder.stdouts[1]
+    assert world.json("report.json")["provenance"]["kind"] == "observed_rankings"

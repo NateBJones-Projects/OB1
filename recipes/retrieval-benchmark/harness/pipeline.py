@@ -155,6 +155,12 @@ def run(options, deps) -> int:
             },
             "cases": [_observed(case, labels, fixture_ids) for case in cases],
         })
+        scored = deps.run_child(
+            [options.python, "-I", "-B", str(options.folder / "score.py"), "--observations",
+             str(options.run_dir / "observations.json")],
+            capture_output=True, text=True,
+        )
+        (options.run_dir / "report.json").write_text(scored.stdout, encoding="utf-8")
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)
