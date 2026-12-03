@@ -107,6 +107,8 @@ def run(options, deps) -> int:
         mapped = {entry["backend_id"] for entry in json.loads((options.run_dir / "verified-map.json").read_text(encoding="utf-8"))}
         for case in cases:
             seen = set()
+            if len(case["returned_ids"]) > 10:
+                raise Stop("case %s returned %d rows, more than the limit of 10" % (case["case_id"], len(case["returned_ids"])), True)
             for backend_id in case["returned_ids"]:
                 if backend_id not in mapped:
                     raise Stop("case %s returned %s, which is not in the verified map" % (case["case_id"], backend_id), True)

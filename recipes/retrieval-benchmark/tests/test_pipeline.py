@@ -485,3 +485,12 @@ def test_U111_a_case_with_ten_returned_rows_is_accepted(tmp_path):
 
     asked = next(i for i in consumer_inputs(world) if i["question"] == target)
     assert asked["evidence"] == [record["text"] for record in paths.corpus()[:10]]
+
+
+def test_U112_a_case_with_eleven_returned_rows_stops_before_observations(tmp_path):
+    eleven = [record["id"] for record in paths.corpus()[:11]]
+    world = World(tmp_path, brain=FakeBrain(search_results={question_text("c-exact"): eleven}))
+
+    code = world.run()
+
+    assert_stopped_before_observations(world, code, ["c-exact", "11"])
