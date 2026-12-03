@@ -52,6 +52,7 @@ def _parser():
     run.add_argument("--backend-revision", required=True)
     run.add_argument("--embedding-model", required=True)
     run.add_argument("--consumer-model", required=True)
+    run.add_argument("--timeout", type=float, default=60.0)
     run.add_argument("--consumer-settings", type=_json_object, default='{"max_tokens": 32}')
     for name in ("cleanup", "wipe", "scan"):
         commands.add_parser(name)
@@ -70,7 +71,7 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
     environ = os.environ if environ is None else environ
     transport = urllib_transport if transport is None else transport
     credentials = load_credentials(environ, None)
-    timeout = 60.0
+    timeout = args.timeout
     options = pipeline.Options(
         run_dir=Path(args.run_dir),
         target=args.target,

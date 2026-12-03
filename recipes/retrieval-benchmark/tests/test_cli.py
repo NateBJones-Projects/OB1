@@ -104,3 +104,17 @@ def test_U128_invalid_consumer_settings_exit_2_before_any_network_call(tmp_path)
         assert code == 2, bad
         assert cli.transport.requests == [], bad
         assert not cli.run_dir.exists(), bad
+
+
+def test_U130_timeout_defaults_to_60_seconds_and_reaches_every_client(tmp_path):
+    first = Cli(tmp_path)
+    (tmp_path / "second").mkdir()
+    second = Cli(tmp_path / "second")
+
+    assert first.run() == 0, first.err.getvalue()
+    assert second.run(**{"--timeout": "5"}) == 0, second.err.getvalue()
+
+    for cli, expected in ((first, 60), (second, 5)):
+        hosts = {r.url.split("/")[2] for r in cli.transport.requests}
+        assert hosts == {env.MCP_HOST, env.PROJECT_REF + ".supabase.co", "openrouter.ai"}
+        assert {r.timeout for r in cli.transport.requests} == {expected}
