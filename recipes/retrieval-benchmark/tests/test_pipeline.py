@@ -371,3 +371,15 @@ def test_U103_the_cases_after_a_failed_one_still_run(tmp_path):
         cases = world.json("capture.json")["cases"]
         assert [c["outcome"] for c in cases] == ["error"] + ["ok"] * 9, kind
         assert capture_case(world, first["case_id"])["returned_ids"] == [], kind
+
+
+def test_U104_an_empty_results_case_is_ok_with_no_returned_ids(tmp_path):
+    empty = question_text("c-missing")
+    world = World(tmp_path, brain=FakeBrain(search_results={empty: []}))
+
+    world.run()
+
+    case = capture_case(world, "c-missing")
+    assert case["outcome"] == "ok"
+    assert case["returned_ids"] == []
+    assert json.loads(case["response_text"]) == {"results": []}
