@@ -247,3 +247,17 @@ def test_U96_verify_mapping_runs_as_an_isolated_child_of_the_harness_interpreter
     assert recorder.commands[0] == [
         sys.executable, "-I", "-B", str(paths.VERIFY_MAPPING), str(world.run_dir / "stored-rows.json"),
     ]
+
+
+def test_U97_a_failing_verify_mapping_stops_the_run_with_its_message(tmp_path):
+    first = paths.corpus()[0]["text"]
+    world = World(tmp_path, brain=FakeBrain(store_transform=lambda text: text[:-1] if text == first else text))
+
+    code = world.run()
+
+    assert code == 1
+    run_json = world.json("run.json")
+    assert run_json["status"] == "stopped"
+    assert "IDs and exact stored texts must map one-to-one for all 19 fixtures." in run_json["stop_reason"]
+    assert not (world.run_dir / "verified-map.json").exists()
+    assert world.transport.sent("POST", env.MCP_URL)[-1].json()["params"]["name"] == "capture_thought"

@@ -71,10 +71,12 @@ def run(options, deps) -> int:
         exported = deps.rest.export()
         stored = options.run_dir / "stored-rows.json"
         stored.write_text(json.dumps(exported, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        deps.run_child(
+        verified = deps.run_child(
             [options.python, "-I", "-B", str(options.folder / "verify_mapping.py"), str(stored)],
             capture_output=True, text=True,
         )
+        if verified.returncode != 0:
+            raise Stop("verify_mapping.py failed: %s" % _last_line(verified.stderr), True)
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
         _write_json(options.run_dir / "run.json", meta)
@@ -89,6 +91,11 @@ def _guard(step, call):
         raise Stop("%s failed: %s" % (step, err))
     except (ValueError, KeyError, TypeError):
         raise Stop("%s returned an answer that could not be read" % step)
+
+
+def _last_line(text):
+    lines = [line for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else "no message"
 
 
 def _fixture(options, name):
