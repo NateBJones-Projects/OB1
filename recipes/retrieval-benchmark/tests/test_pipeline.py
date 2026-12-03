@@ -571,3 +571,20 @@ def test_U115_consumer_json_is_complete_on_disk_before_observations_is_written(t
     world.run()
 
     assert seen == [10]
+
+
+def sha256_of(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_U118_provenance_is_observed_rankings_with_the_revision_and_exact_byte_digests(tmp_path):
+    world = World(tmp_path)
+
+    world.run()
+
+    assert world.json("observations.json")["provenance"] == {
+        "kind": "observed_rankings",
+        "backend_revision": env.REVISION,
+        "capture_sha256": sha256_of(world.run_dir / "capture.json"),
+        "mapping_sha256": sha256_of(world.run_dir / "verified-map.json"),
+    }

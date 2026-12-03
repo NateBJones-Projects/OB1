@@ -100,7 +100,7 @@ def run(options, deps) -> int:
             "settings": {"limit": 10, "threshold": 0.5, "filter": {}},
             "captured_at": deps.clock(),
             "mcp_host": options.mcp_host,
-            "verified_map_sha256": hashlib.sha256((options.run_dir / "verified-map.json").read_bytes()).hexdigest(),
+            "verified_map_sha256": _sha256(options.run_dir / "verified-map.json"),
             "cases": cases,
         }
         _write_json(options.run_dir / "capture.json", capture)
@@ -144,6 +144,12 @@ def run(options, deps) -> int:
             "schema_version": 1,
             "suite_fingerprints": _fixture(options, "contract-observations.json")["suite_fingerprints"],
             "settings": {"limit": 10, "threshold": 0.5, "filter": {}},
+            "provenance": {
+                "kind": "observed_rankings",
+                "backend_revision": options.backend_revision,
+                "capture_sha256": _sha256(options.run_dir / "capture.json"),
+                "mapping_sha256": _sha256(options.run_dir / "verified-map.json"),
+            },
             "cases": [{"case_id": case["case_id"]} for case in cases],
         })
     except Stop as stop:
@@ -160,6 +166,10 @@ def _guard(step, call):
         raise Stop("%s failed: %s" % (step, err))
     except (ValueError, KeyError, TypeError):
         raise Stop("%s returned an answer that could not be read" % step)
+
+
+def _sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _returned_ids(text):
