@@ -77,3 +77,11 @@ def test_U50_consumer_settings_are_merged_into_the_request_body():
     assert body["max_tokens"] == 16
     assert body["reasoning"] == {"effort": "low"}
     assert body["model"] == env.CONSUMER_MODEL
+
+
+def test_U51_empty_evidence_is_sent_as_an_empty_list():
+    consumer_, transport, _ = make()
+    consumer_.decide(QUESTION, [])
+    user = chat_requests(transport)[0].json()["messages"][1]["content"]
+    assert json.loads(user) == {"question": QUESTION, "evidence": []}
+    assert user == json.dumps({"question": QUESTION, "evidence": []}, ensure_ascii=False)
