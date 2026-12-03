@@ -629,3 +629,20 @@ def test_U120_score_runs_as_an_isolated_child_and_its_stdout_becomes_report_json
     ]
     assert (world.run_dir / "report.json").read_text(encoding="utf-8") == recorder.stdouts[1]
     assert world.json("report.json")["provenance"]["kind"] == "observed_rankings"
+
+
+def test_U121_a_scorer_rejection_stops_the_run_and_writes_no_report(tmp_path):
+    def rejecting_scorer(args, **kwargs):
+        if pathlib.Path(args[3]).name == "score.py":
+            return subprocess.CompletedProcess(args, 1, "", "Observation version or fixture fingerprints differ from v1.\n")
+        return subprocess.run(args, **kwargs)
+
+    world = World(tmp_path, run_child=rejecting_scorer)
+
+    code = world.run()
+
+    assert code == 1
+    run_json = world.json("run.json")
+    assert run_json["status"] == "stopped"
+    assert "Observation version or fixture fingerprints differ from v1." in run_json["stop_reason"]
+    assert not (world.run_dir / "report.json").exists()

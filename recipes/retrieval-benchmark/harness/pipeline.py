@@ -160,6 +160,8 @@ def run(options, deps) -> int:
              str(options.run_dir / "observations.json")],
             capture_output=True, text=True,
         )
+        if scored.returncode != 0:
+            raise Stop("score.py rejected the observations: %s" % _last_line(scored.stderr), True)
         (options.run_dir / "report.json").write_text(scored.stdout, encoding="utf-8")
     except Stop as stop:
         meta.update(finished_at=deps.clock(), status="stopped", stop_reason=stop.reason)
