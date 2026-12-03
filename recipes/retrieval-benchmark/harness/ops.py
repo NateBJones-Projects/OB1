@@ -12,6 +12,7 @@ from .types import Stop
 def cleanup(run_dir, rest) -> None:
     entries = json.loads((Path(run_dir) / "verified-map.json").read_text(encoding="utf-8"))
     rest.delete_ids([entry["backend_id"] for entry in entries])
+    rest.count()
 
 
 def wipe(rest, read_line, write) -> None:

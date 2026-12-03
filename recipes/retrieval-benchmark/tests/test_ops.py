@@ -50,3 +50,10 @@ def test_U69_cleanup_deletes_exactly_the_maps_backend_ids_in_one_call(tmp_path):
     deletes = [call for call in rest.calls if call[0] in ("delete_ids", "delete_all")]
     assert deletes == [("delete_ids", [e["backend_id"] for e in entries])]
     assert len(deletes[0][1]) == 19
+
+
+def test_U70_cleanup_succeeds_when_count_afterwards_is_zero(tmp_path):
+    _write_map(tmp_path)
+    rest = FakeRest(counts=(19, 0))
+    ops.cleanup(tmp_path, rest)
+    assert rest.calls[-1] == ("count",)
