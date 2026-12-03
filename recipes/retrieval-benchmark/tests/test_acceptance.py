@@ -187,7 +187,6 @@ def test_A8_an_unknown_result_id_stops_before_observations(tmp_path):
     assert_stopped_before_observations(world, world.run())
 
 
-@todo
 def test_A9_a_repeated_result_id_stops_before_observations(tmp_path):
     brain = FakeBrain(search_results={question("c-exact"): ["r-weather", "r-weather"]})
     world = Harness(tmp_path, brain=brain)
