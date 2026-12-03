@@ -95,3 +95,8 @@ def reply_for(content):
 
 def test_U52_content_exactly_supported_gives_label_supported():
     assert reply_for("supported") == ConsumerReply("supported", "supported", SERVED_MODEL, PROVIDER, USAGE, None)
+
+
+def test_U53_content_exactly_insufficient_evidence_gives_that_label():
+    assert reply_for("insufficient_evidence") == ConsumerReply(
+        "insufficient_evidence", "insufficient_evidence", SERVED_MODEL, PROVIDER, USAGE, None)

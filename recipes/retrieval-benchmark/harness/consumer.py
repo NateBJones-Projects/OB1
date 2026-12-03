@@ -7,6 +7,7 @@ import json
 from .types import ConsumerReply, Stop
 
 BASE = "https://openrouter.ai/api/v1"
+LABELS = ("supported", "insufficient_evidence")
 PROMPT_VERSION = "ob1-consumer-v1"
 # BENCHMARK.md's prompt block, verbatim.
 PROMPT_TEXT = """Decide whether the evidence supports a complete answer to the question.
@@ -45,5 +46,5 @@ class Consumer:
         response = self.transport("POST", BASE + "/chat/completions", headers, json.dumps(body).encode("utf-8"), self.timeout)
         answer = json.loads(response.body.decode("utf-8"))
         content = answer["choices"][0]["message"]["content"]
-        label = "supported" if content == "supported" else None
+        label = content if content in LABELS else None
         return ConsumerReply(label, content, answer.get("model"), answer.get("provider"), answer.get("usage"), None)
