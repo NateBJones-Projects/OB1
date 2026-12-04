@@ -45,6 +45,15 @@ def test_U35_non_jwt_key_is_sent_only_as_apikey():
     assert request.header("authorization") is None
 
 
+def test_U152_two_part_key_with_one_dot_is_sent_only_as_apikey():
+    key = "sb_secret.test0001"
+    client, transport, _ = make(key=key)
+    client.count()
+    (request,) = transport.requests
+    assert request.header("apikey") == key
+    assert request.header("authorization") is None
+
+
 def test_U36_count_reads_total_from_content_range_after_head_with_prefer():
     client, transport, brain = make()
     brain.add_rows(5)
