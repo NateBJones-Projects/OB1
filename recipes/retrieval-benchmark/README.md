@@ -56,13 +56,17 @@ The run directory holds, in order: `run.json` (run metadata), `load.json`, `stor
 
 ## Results
 
-| Run | Embedding model | Recall@5 | Recall@10 | Abstentions | Decisions |
-|-----|-----------------|----------|-----------|-------------|-----------|
-| Danny's published run (fork `89bfd05`) | `text-embedding-3-small` | 7/7 | 7/7 | 3/3 | 10/10 |
-| v1 Cloud | pending live run | pending live run | pending live run | pending live run | pending live run |
-| v1 self-hosted | pending live run | pending live run | pending live run | pending live run | pending live run |
+| Run | Backend | Embedding model | Recall@5 | Recall@10 | Abstentions | Decisions |
+| --- | --- | --- | --- | --- | --- | --- |
+| Danny's published run | fork `89bfd05` | `text-embedding-3-small` | 7/7 | 7/7 | 3/3 | 10/10 |
+| v1 Cloud | upstream `server/` at `238df6ce` on Supabase Cloud | `openai/text-embedding-3-small` | 7/7 | 7/7 | 3/3 | 9/10 |
+| v1 self-hosted | `self-hosted-llm-mcp` on a lean self-hosted Supabase stack | `qwen3-embedding:4b` (Ollama) | 7/7 | 7/7 | 3/3 | 9/10 |
 
-The run directories will ship in `results/v1-cloud/` and `results/v1-selfhosted/`.
+Both v1 runs use the consumer `anthropic/claude-haiku-5.5` through OpenRouter with `--consumer-settings '{"max_tokens": 32, "reasoning": {"enabled": false}, "stop": ["\n"]}'`, and both embed at 1536 dimensions. Their run directories are in `results/v1-cloud/` and `results/v1-selfhosted/`.
+
+- **Decisions 9/10:** both runs miss the same case, `c-exact`. Search ranked the supporting record first, and the consumer answered `insufficient_evidence`. It is a consumer decision, not a retrieval miss, and it was the same on a repeat Cloud run.
+- **Result counts differ:** the self-hosted brain returned 56 result rows across the 10 questions, the Cloud brain 22, at the same search threshold. The top-ranked rows are nearly the same, so recall is unchanged, but the consumer reads more rows (see the exposure metrics in each `report.json`).
+- **Choosing a consumer:** the prompt asks for exactly one label, and the harness accepts nothing else. Some models add an explanation after the label. `anthropic/claude-sonnet-5.5` did so on every case, and OpenRouter does not let its reasoning be turned off. Haiku with reasoning off and a newline stop sequence returns bare labels.
 
 ## Troubleshooting
 
