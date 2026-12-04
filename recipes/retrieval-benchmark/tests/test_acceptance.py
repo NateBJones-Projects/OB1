@@ -7,60 +7,26 @@ tests/helpers.
 """
 
 import hashlib
-import io
 import json
 import subprocess
 import sys
 
 import pytest
 
-import live_run
 from tests.helpers import env, paths
 from tests.helpers.fake_brain import FakeBrain
 from tests.helpers.fake_openrouter import FakeOpenRouter
-from tests.helpers.fake_transport import FakeTransport
+from tests.helpers.live_world import LiveWorld
+from tests.helpers.stores import drop_last_character_of_first_text
 
-CLOCK = "2026-12-03T00:00:00Z"
 RUN_FILES = (
     "run.json", "load.json", "stored-rows.json", "verified-map.json", "capture.json",
     "consumer.json", "observations.json", "report.json", "provenance.md",
 )
 
 
-class Harness:
-    """One fake world (brain, OpenRouter, transport) and helpers to drive live_run.main."""
-
-    def __init__(self, tmp_path, brain=None, router=None):
-        self.tmp_path = tmp_path
-        self.transport = FakeTransport()
-        self.brain = (brain or FakeBrain()).install(self.transport)
-        self.router = (router or FakeOpenRouter()).install(self.transport)
-        self.run_dir = tmp_path / "run-1"
-        self.out = io.StringIO()
-        self.err = io.StringIO()
-
-    def main(self, argv, read_line=None):
-        self.out = io.StringIO()
-        self.err = io.StringIO()
-        return live_run.main(
-            argv,
-            environ=env.environ(),
-            transport=self.transport,
-            read_line=read_line or (lambda: pytest.fail("unexpected prompt")),
-            out=self.out,
-            err=self.err,
-            clock=lambda: CLOCK,
-        )
-
-    def run(self, run_dir=None):
-        return self.main([
-            "run",
-            "--run-dir", str(run_dir or self.run_dir),
-            "--target", "cloud",
-            "--backend-revision", env.REVISION,
-            "--embedding-model", env.EMBEDDING_MODEL,
-            "--consumer-model", env.CONSUMER_MODEL,
-        ])
+class Harness(LiveWorld):
+    """The shared fake world plus readers for what a run left behind."""
 
     def file(self, name):
         return self.run_dir / name
@@ -133,7 +99,7 @@ def test_A5_a_brain_that_already_holds_rows_is_refused_before_writing(tmp_path):
     assert len(world.brain.rows) == 3
     message = world.err.getvalue().strip()
     assert len(message.splitlines()) == 1
-    assert "3" in message
+    assert "already holds 3 thought(s)" in message
 
 
 def test_A6_a_failed_search_is_an_error_case_and_the_rest_still_run(tmp_path):
@@ -255,11 +221,6 @@ def test_A14_wipe_deletes_only_after_the_exact_identifier_is_typed(tmp_path):
     assert world.brain.rows == []
 
     assert world.run() == 0, world.err.getvalue()
-
-
-def drop_last_character_of_first_text():
-    first = paths.corpus()[0]["text"]
-    return lambda text: text[:-1] if text == first else text
 
 
 def test_A15_a_failed_text_join_stops_with_all_rows_left_and_names_wipe(tmp_path):

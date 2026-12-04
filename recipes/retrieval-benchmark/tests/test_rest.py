@@ -3,10 +3,10 @@
 import pytest
 
 from harness.rest import RestClient
-from harness.types import Stop, TransportError
+from harness.types import Stop
 from tests.helpers import env
 from tests.helpers.fake_brain import FakeBrain
-from tests.helpers.fake_transport import FakeTransport, json_response
+from tests.helpers.fake_transport import FakeTransport
 
 THOUGHTS = "/rest/v1/thoughts"
 
@@ -38,6 +38,15 @@ def test_U34_jwt_key_is_sent_as_apikey_and_bearer():
 
 def test_U35_non_jwt_key_is_sent_only_as_apikey():
     key = "sb_secret_test0001"
+    client, transport, _ = make(key=key)
+    client.count()
+    (request,) = transport.requests
+    assert request.header("apikey") == key
+    assert request.header("authorization") is None
+
+
+def test_U152_two_part_key_with_one_dot_is_sent_only_as_apikey():
+    key = "sb_secret.test0001"
     client, transport, _ = make(key=key)
     client.count()
     (request,) = transport.requests

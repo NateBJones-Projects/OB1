@@ -7,7 +7,7 @@ import pytest
 
 from harness import consumer
 from harness.consumer import Consumer
-from harness.types import ConsumerReply, Response, Stop, TransportError
+from harness.types import ConsumerReply, Response, Stop
 from tests.helpers import env, paths
 from tests.helpers.fake_openrouter import PROVIDER, SERVED_MODEL, USAGE, FakeOpenRouter
 from tests.helpers.fake_transport import FakeTransport, json_response, refuse
@@ -154,15 +154,18 @@ def test_U60_transport_error_records_its_message_with_no_label():
     assert consumer_.decide(QUESTION, ["e"]) == ConsumerReply(None, None, None, None, None, "connection refused")
 
 
-def test_U139_unreadable_chat_body_gives_no_label_and_an_error_message():
-    unreadable_bodies = (
+@pytest.mark.parametrize(
+    "body",
+    [
         Response(200, {"content-type": "text/html"}, b"<html>upstream proxy page</html>"),
         json_response({"id": "gen-1", "choices": []}),
-    )
-    for body in unreadable_bodies:
-        transport = FakeTransport().route("POST", f"{env.OPENROUTER_BASE}/chat/completions", lambda request, b=body: b)
-        client = Consumer(env.OPENROUTER_KEY, env.CONSUMER_MODEL, {"max_tokens": 32}, transport, 11)
+    ],
+    ids=["html-page", "no-choices"],
+)
+def test_U139_unreadable_chat_body_gives_no_label_and_an_error_message(body):
+    transport = FakeTransport().route("POST", f"{env.OPENROUTER_BASE}/chat/completions", lambda request: body)
+    client = Consumer(env.OPENROUTER_KEY, env.CONSUMER_MODEL, {"max_tokens": 32}, transport, 11)
 
-        reply = client.decide("q", [])
+    reply = client.decide("q", [])
 
-        assert reply == ConsumerReply(None, None, None, None, None, "unreadable consumer reply (HTTP 200)")
+    assert reply == ConsumerReply(None, None, None, None, None, "unreadable consumer reply (HTTP 200)")

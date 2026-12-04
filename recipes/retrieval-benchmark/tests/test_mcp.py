@@ -5,10 +5,10 @@ import json
 import pytest
 
 from harness.mcp import McpClient
-from harness.types import Response, Stop, ToolOutcome, TransportError
+from harness.types import Response, Stop, ToolOutcome
 from tests.helpers import env
 from tests.helpers.fake_brain import FakeBrain
-from tests.helpers.fake_transport import FakeTransport, json_response
+from tests.helpers.fake_transport import FakeTransport
 
 
 def make(brain=None, key=env.MCP_KEY, timeout=7):
@@ -100,13 +100,13 @@ def test_U30_text_parsing_to_empty_results_gives_ok_true():
     assert outcome == ToolOutcome(True, json.dumps({"results": []}), False, None)
 
 
-def test_U31_failed_call_is_sent_exactly_once():
-    for kind in ["isError", "jsonrpc", "http", "transport"]:
-        question = "q-" + kind
-        client, transport, _ = make(FakeBrain(search_failures={question: kind}))
-        outcome = client.call_tool("search", {"query": question})
-        assert outcome.ok is False, kind
-        assert len(transport.requests) == 1, kind
+@pytest.mark.parametrize("kind", ["isError", "jsonrpc", "http", "transport"])
+def test_U31_failed_call_is_sent_exactly_once(kind):
+    question = "q-" + kind
+    client, transport, _ = make(FakeBrain(search_failures={question: kind}))
+    outcome = client.call_tool("search", {"query": question})
+    assert outcome.ok is False
+    assert len(transport.requests) == 1
 
 
 def test_U142_a_2xx_reply_that_is_not_json_is_a_failed_call_not_an_exception():

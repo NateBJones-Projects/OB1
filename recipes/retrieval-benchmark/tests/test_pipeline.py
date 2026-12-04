@@ -1,13 +1,15 @@
 """Stream P: harness/pipeline.py, the benchmark run, over the fakes in tests/helpers."""
 
-import hashlib
 import builtins
+import hashlib
 import io
 import json
 import os
 import pathlib
 import subprocess
 import sys
+
+import pytest
 
 from harness import pipeline
 from harness.types import Response
@@ -18,6 +20,7 @@ from tests.helpers import env, paths
 from tests.helpers.fake_brain import FakeBrain
 from tests.helpers.fake_openrouter import PROVIDER, SERVED_MODEL, USAGE, FakeOpenRouter
 from tests.helpers.fake_transport import FakeTransport, json_response, refuse
+from tests.helpers.stores import drop_last_character_of_first_text
 
 CLOCK = "2026-12-03T00:00:00Z"
 TIMEOUT = 60.0
@@ -118,18 +121,16 @@ def test_U88_preflight_runs_tools_list_then_the_key_check_then_the_count(tmp_pat
     assert json.loads(world.transport.requests[0].body)["method"] == "tools/list"
 
 
-def test_U89_a_missing_required_tool_stops_with_no_capture_thought_sent(tmp_path):
-    for missing in ("capture_thought", "search"):
-        folder = tmp_path / missing
-        folder.mkdir()
-        tools = [name for name in ("search", "fetch", "capture_thought", "list_thoughts") if name != missing]
-        world = World(folder, brain=FakeBrain(tools=tools))
+@pytest.mark.parametrize("missing", ["capture_thought", "search"])
+def test_U89_a_missing_required_tool_stops_with_no_capture_thought_sent(tmp_path, missing):
+    tools = [name for name in ("search", "fetch", "capture_thought", "list_thoughts") if name != missing]
+    world = World(tmp_path, brain=FakeBrain(tools=tools))
 
-        code = world.run()
+    code = world.run()
 
-        assert code == 1
-        assert [r.method for r in world.transport.requests] == ["POST"], missing
-        assert json.loads(world.transport.requests[0].body)["method"] == "tools/list"
+    assert code == 1
+    assert [r.method for r in world.transport.requests] == ["POST"]
+    assert json.loads(world.transport.requests[0].body)["method"] == "tools/list"
 
 
 def test_U90_a_failing_openrouter_key_check_stops_before_the_count(tmp_path):
@@ -155,28 +156,35 @@ def test_U92_a_preflight_stop_leaves_run_json_stopped_with_the_reason(tmp_path):
     }
 
 
-def test_U137_a_failed_preflight_call_stops_cleanly_with_no_capture_thought_sent(tmp_path):
-    bad_gateway = lambda request: Response(502, {"content-type": "text/plain"}, b"Bad Gateway")
-    unavailable = lambda request: Response(503, {}, b"")
-    cases = {
-        "mcp transport": ("POST", env.MCP_URL, refuse),
-        "mcp http": ("POST", env.MCP_URL, bad_gateway),
-        "key check transport": ("GET", env.OPENROUTER_BASE + "/key", refuse),
-        "count transport": ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts", refuse),
-        "count http": ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts", unavailable),
-    }
-    for name, (method, url, handler) in cases.items():
-        folder = tmp_path / name.replace(" ", "-")
-        folder.mkdir()
-        world = World(folder)
-        world.override(method, url, handler)
+def _bad_gateway(request):
+    return Response(502, {"content-type": "text/plain"}, b"Bad Gateway")
 
-        code = world.run()
 
-        assert code == 1, name
-        assert world.json("run.json")["status"] == "stopped", name
-        sent = [r.json().get("params", {}).get("name") for r in world.transport.sent("POST", env.MCP_URL)]
-        assert "capture_thought" not in sent, name
+def _unavailable(request):
+    return Response(503, {}, b"")
+
+
+@pytest.mark.parametrize(
+    "method, url, handler",
+    [
+        ("POST", env.MCP_URL, refuse),
+        ("POST", env.MCP_URL, _bad_gateway),
+        ("GET", env.OPENROUTER_BASE + "/key", refuse),
+        ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts", refuse),
+        ("HEAD", env.SUPABASE_URL + "/rest/v1/thoughts", _unavailable),
+    ],
+    ids=["mcp-transport", "mcp-http", "key-check-transport", "count-transport", "count-http"],
+)
+def test_U137_a_failed_preflight_call_stops_cleanly_with_no_capture_thought_sent(tmp_path, method, url, handler):
+    world = World(tmp_path)
+    world.override(method, url, handler)
+
+    code = world.run()
+
+    assert code == 1
+    assert world.json("run.json")["status"] == "stopped"
+    sent = [r.json().get("params", {}).get("name") for r in world.transport.sent("POST", env.MCP_URL)]
+    assert "capture_thought" not in sent
 
 
 def captured_texts(world):
@@ -205,7 +213,7 @@ def test_U91_a_brain_that_already_holds_rows_stops_with_no_capture_thought_sent(
     assert code == 1
     assert captured_texts(world) == []
     assert len(world.brain.rows) == 3
-    assert "3" in world.json("run.json")["stop_reason"]
+    assert "already holds 3 thought(s)" in world.json("run.json")["stop_reason"]
 
 
 def test_U94_a_failed_capture_stops_the_load_at_that_record(tmp_path):
@@ -258,8 +266,7 @@ def test_U96_verify_mapping_runs_as_an_isolated_child_of_the_harness_interpreter
 
 
 def test_U97_a_failing_verify_mapping_stops_the_run_with_its_message(tmp_path):
-    first = paths.corpus()[0]["text"]
-    world = World(tmp_path, brain=FakeBrain(store_transform=lambda text: text[:-1] if text == first else text))
+    world = World(tmp_path, brain=FakeBrain(store_transform=drop_last_character_of_first_text()))
 
     code = world.run()
 
@@ -364,19 +371,17 @@ def test_U102_a_failed_search_is_recorded_as_an_error_and_gets_no_consumer_call(
     assert failing not in asked
 
 
-def test_U103_the_cases_after_a_failed_one_still_run(tmp_path):
+@pytest.mark.parametrize("kind", ["isError", "jsonrpc", "http", "transport"])
+def test_U103_the_cases_after_a_failed_one_still_run(tmp_path, kind):
     first = paths.questions()[0]
-    for kind in ("isError", "jsonrpc", "http", "transport"):
-        folder = tmp_path / kind
-        folder.mkdir()
-        world = World(folder, brain=FakeBrain(search_failures={first["question"]: kind}))
+    world = World(tmp_path, brain=FakeBrain(search_failures={first["question"]: kind}))
 
-        world.run()
+    world.run()
 
-        assert len(search_calls(world)) == 10, kind
-        cases = world.json("capture.json")["cases"]
-        assert [c["outcome"] for c in cases] == ["error"] + ["ok"] * 9, kind
-        assert capture_case(world, first["case_id"])["returned_ids"] == [], kind
+    assert len(search_calls(world)) == 10
+    cases = world.json("capture.json")["cases"]
+    assert [c["outcome"] for c in cases] == ["error"] + ["ok"] * 9
+    assert capture_case(world, first["case_id"])["returned_ids"] == []
 
 
 def test_U104_an_empty_results_case_is_ok_with_no_returned_ids(tmp_path):
@@ -412,30 +417,28 @@ def test_U106_the_consumer_input_holds_only_the_question_and_evidence_texts(tmp_
         assert not [i for i in fixture_ids + backend_ids if i in content]
 
 
-def test_U136_a_search_text_without_a_results_list_is_an_error_case_with_the_raw_text_kept(tmp_path):
+@pytest.mark.parametrize("text", ["not json at all", "[]", '{"results": "none"}', '{"hits": []}'])
+def test_U136_a_search_text_without_a_results_list_is_an_error_case_with_the_raw_text_kept(tmp_path, text):
     target = question_text("c-exact")
-    for text in ("not json at all", "[]", '{"results": "none"}', '{"hits": []}'):
-        folder = tmp_path / str(abs(hash(text)))
-        folder.mkdir()
-        world = World(folder)
-        brain_handler = world.brain._mcp
+    world = World(tmp_path)
+    brain_handler = world.brain._mcp
 
-        def odd_search(request, brain_handler=brain_handler, text=text):
-            message = request.json()
-            if message.get("method") == "tools/call" and message["params"]["arguments"].get("query") == target:
-                result = {"content": [{"type": "text", "text": text}]}
-                return json_response({"jsonrpc": "2.0", "id": message["id"], "result": result})
-            return brain_handler(request)
+    def odd_search(request):
+        message = request.json()
+        if message.get("method") == "tools/call" and message["params"]["arguments"].get("query") == target:
+            result = {"content": [{"type": "text", "text": text}]}
+            return json_response({"jsonrpc": "2.0", "id": message["id"], "result": result})
+        return brain_handler(request)
 
-        world.override("POST", env.MCP_URL, odd_search)
+    world.override("POST", env.MCP_URL, odd_search)
 
-        world.run()
+    world.run()
 
-        case = capture_case(world, "c-exact")
-        assert case["outcome"] == "error", text
-        assert case["response_text"] == text, text
-        assert case["returned_ids"] == [], text
-        assert target not in [i["question"] for i in consumer_inputs(world)], text
+    case = capture_case(world, "c-exact")
+    assert case["outcome"] == "error"
+    assert case["response_text"] == text
+    assert case["returned_ids"] == []
+    assert target not in [i["question"] for i in consumer_inputs(world)]
 
 
 def fixture_text(fixture_id):
@@ -564,6 +567,8 @@ def test_U117_observations_carry_the_schema_fingerprints_settings_and_one_entry_
 def test_U115_consumer_json_is_complete_on_disk_before_observations_is_written(tmp_path, monkeypatch):
     world = World(tmp_path)
     seen = []
+    # Deliberate coupling to Path.write_text: write order is only observable by
+    # hooking the write itself; the finished files cannot show which came first.
     real_write_text = pathlib.Path.write_text
 
     def watching_write_text(self, data, *args, **kwargs):
@@ -634,12 +639,14 @@ def test_U120_score_runs_as_an_isolated_child_and_its_stdout_becomes_report_json
     assert world.json("report.json")["provenance"]["kind"] == "observed_rankings"
 
 
-def test_U121_a_scorer_rejection_stops_the_run_and_writes_no_report(tmp_path):
-    def rejecting_scorer(args, **kwargs):
-        if pathlib.Path(args[3]).name == "score.py":
-            return subprocess.CompletedProcess(args, 1, "", "Observation version or fixture fingerprints differ from v1.\n")
-        return subprocess.run(args, **kwargs)
+def rejecting_scorer(args, **kwargs):
+    """A run_child that makes score.py reject the observations and runs anything else for real."""
+    if pathlib.Path(args[3]).name == "score.py":
+        return subprocess.CompletedProcess(args, 1, "", "Observation version or fixture fingerprints differ from v1.\n")
+    return subprocess.run(args, **kwargs)
 
+
+def test_U121_a_scorer_rejection_stops_the_run_and_writes_no_report(tmp_path):
     world = World(tmp_path, run_child=rejecting_scorer)
 
     code = world.run()
@@ -654,6 +661,8 @@ def test_U121_a_scorer_rejection_stops_the_run_and_writes_no_report(tmp_path):
 def test_U122_run_json_is_rewritten_once_at_the_end_as_complete_with_the_measured_dimensions(tmp_path, monkeypatch):
     world = World(tmp_path, brain=FakeBrain(dimensions=384))
     writes = []
+    # Deliberate coupling to Path.write_text: "rewritten once" is a count of
+    # writes, which the file left on disk cannot show.
     real_write_text = pathlib.Path.write_text
 
     def counting_write_text(self, data, *args, **kwargs):
@@ -721,76 +730,72 @@ def test_U105_a_run_completes_without_the_harness_ever_opening_judgments(tmp_pat
     assert refused == []
 
 
-def stops_after_loading(tmp_path):
-    """One configured World per stop condition that can happen once rows may be in the brain."""
+def _stop_setups():
+    """One setup per stop condition that can happen once rows may be in the brain (built fresh per test)."""
     corpus = paths.corpus()
-    first = corpus[0]["text"]
     exact = question_text("c-exact")
-
-    def rejecting_scorer(args, **kwargs):
-        if pathlib.Path(args[3]).name == "score.py":
-            return subprocess.CompletedProcess(args, 1, "", "Observation version or fixture fingerprints differ from v1.\n")
-        return subprocess.run(args, **kwargs)
-
-    setups = {
-        "capture fails": dict(brain=FakeBrain(capture_failures={corpus[5]["text"]})),
-        "verify fails": dict(brain=FakeBrain(store_transform=lambda t: t[:-1] if t == first else t)),
-        "unknown id": dict(brain=FakeBrain(search_results={exact: [UNKNOWN_ID]})),
-        "repeated id": dict(brain=FakeBrain(search_results={exact: ["r-weather", "r-weather"]})),
-        "eleven rows": dict(brain=FakeBrain(search_results={exact: [r["id"] for r in corpus[:11]]})),
-        "label not exact": dict(router=FakeOpenRouter(replies={exact: "Supported."})),
-        "scorer rejects": dict(run_child=rejecting_scorer),
+    return {
+        "capture fails": lambda: dict(brain=FakeBrain(capture_failures={corpus[5]["text"]})),
+        "verify fails": lambda: dict(brain=FakeBrain(store_transform=drop_last_character_of_first_text())),
+        "unknown id": lambda: dict(brain=FakeBrain(search_results={exact: [UNKNOWN_ID]})),
+        "repeated id": lambda: dict(brain=FakeBrain(search_results={exact: ["r-weather", "r-weather"]})),
+        "eleven rows": lambda: dict(brain=FakeBrain(search_results={exact: [r["id"] for r in corpus[:11]]})),
+        "label not exact": lambda: dict(router=FakeOpenRouter(replies={exact: "Supported."})),
+        "scorer rejects": lambda: dict(run_child=rejecting_scorer),
     }
-    for name, setup in setups.items():
-        folder = tmp_path / name.replace(" ", "-")
-        folder.mkdir()
-        yield name, World(folder, **setup)
 
 
-def test_U124_no_stop_after_loading_sends_a_rest_delete(tmp_path):
-    for name, world in stops_after_loading(tmp_path):
-        code = world.run()
-
-        assert code == 1, name
-        assert world.json("run.json")["status"] == "stopped", name
-        assert len(world.brain.rows) > 0, name
-        assert world.transport.sent("DELETE") == [], name
+STOPS_AFTER_LOADING = list(_stop_setups())
 
 
-def test_U125_every_stop_after_loading_says_the_rows_remain_and_names_wipe(tmp_path):
-    for name, world in stops_after_loading(tmp_path):
-        world.run()
+@pytest.mark.parametrize("name", STOPS_AFTER_LOADING)
+def test_U124_no_stop_after_loading_sends_a_rest_delete(tmp_path, name):
+    world = World(tmp_path, **_stop_setups()[name]())
 
-        lines = world.err.getvalue().splitlines()
-        assert len(lines) == 1, name
-        assert "remain" in lines[0] and "wipe" in lines[0], name
+    code = world.run()
+
+    assert code == 1
+    assert world.json("run.json")["status"] == "stopped"
+    assert len(world.brain.rows) > 0
+    assert world.transport.sent("DELETE") == []
 
 
-def test_U138_a_rest_or_transport_failure_after_loading_stops_and_says_the_rows_remain(tmp_path):
+@pytest.mark.parametrize("name", STOPS_AFTER_LOADING)
+def test_U125_every_stop_after_loading_says_the_rows_remain_and_names_wipe(tmp_path, name):
+    world = World(tmp_path, **_stop_setups()[name]())
+
+    world.run()
+
+    lines = world.err.getvalue().splitlines()
+    assert len(lines) == 1
+    assert "remain" in lines[0] and "wipe" in lines[0]
+
+
+def _server_error(request):
+    return Response(500, {}, b'{"message": "boom"}')
+
+
+@pytest.mark.parametrize("handler", [_server_error, refuse], ids=["http", "transport"])
+@pytest.mark.parametrize("select", ["id,content", "embedding"], ids=["id", "embedding"])
+def test_U138_a_rest_or_transport_failure_after_loading_stops_and_says_the_rows_remain(tmp_path, select, handler):
     rest_url = env.SUPABASE_URL + "/rest/v1/thoughts"
-    server_error = lambda request: Response(500, {}, b'{"message": "boom"}')
-    for select in ("id,content", "embedding"):
-        for label, handler in (("http", server_error), ("transport", refuse)):
-            name = "%s-%s" % (select.split(",")[0], label)
-            folder = tmp_path / name
-            folder.mkdir()
-            world = World(folder)
-            brain_handler = world.brain._rest
+    world = World(tmp_path)
+    brain_handler = world.brain._rest
 
-            def failing(request, select=select, handler=handler, brain_handler=brain_handler):
-                if dict(request.query).get("select") == select:
-                    return handler(request)
-                return brain_handler(request)
+    def failing(request):
+        if dict(request.query).get("select") == select:
+            return handler(request)
+        return brain_handler(request)
 
-            world.override("GET", rest_url, failing)
+    world.override("GET", rest_url, failing)
 
-            code = world.run()
+    code = world.run()
 
-            assert code == 1, name
-            assert world.json("run.json")["status"] == "stopped", name
-            lines = world.err.getvalue().splitlines()
-            assert len(lines) == 1 and "remain" in lines[0] and "wipe" in lines[0], name
-            assert world.transport.sent("DELETE") == [], name
+    assert code == 1
+    assert world.json("run.json")["status"] == "stopped"
+    lines = world.err.getvalue().splitlines()
+    assert len(lines) == 1 and "remain" in lines[0] and "wipe" in lines[0]
+    assert world.transport.sent("DELETE") == []
 
 
 def test_U144_refusing_an_existing_run_directory_gives_one_line_on_stderr(tmp_path):
