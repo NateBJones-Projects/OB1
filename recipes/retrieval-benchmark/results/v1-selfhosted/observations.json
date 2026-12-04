@@ -1,0 +1,258 @@
+{
+  "schema_version": 1,
+  "suite_fingerprints": {
+    "corpus": "82b4d1686dbc39f4f224d55bb5f886d8ce0845fb4be8cfcb8404f9bd8b728891",
+    "questions": "fc6292aa25283bcd0043344805675353f19b68c22aa84cb930c2a6b58cac63ee",
+    "judgments": "d6b186b60227260ffe4f7903b9485cbdd552be71810217adc7046bd75a25859d"
+  },
+  "settings": {
+    "limit": 10,
+    "threshold": 0.5,
+    "filter": {}
+  },
+  "provenance": {
+    "kind": "observed_rankings",
+    "backend_revision": "f876a7d17c9919ead80e547c0db4787c9b757474",
+    "capture_sha256": "6eb380a3436bc641a8eb5f1ef7f69e1f21e167e5e930f59f9d7cba3c81f7e238",
+    "mapping_sha256": "ed96176caedeba14574c21bc43a192d512b8fc35aaad1c43ad47f70c10910f8d"
+  },
+  "cases": [
+    {
+      "case_id": "c-paraphrase",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-exact",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-lookalike"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-decision-old"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-cross-project",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-lookalike"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-encryption"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-delivery-b"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-duplicates",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-lookalike"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-changed",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-decision-old"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-encryption"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-stable",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-preference-old"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-missing",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-decision-old"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-unrelated",
+      "status": "ok",
+      "results": [],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-conflicted",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-lookalike"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-decision-old"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-multifact",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-encryption"
+        },
+        {
+          "record_id": "r-lookalike"
+        }
+      ],
+      "reported_outcome": "supported"
+    }
+  ]
+}

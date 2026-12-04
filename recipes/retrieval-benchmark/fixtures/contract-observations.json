@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "suite_fingerprints": {
+    "corpus": "82b4d1686dbc39f4f224d55bb5f886d8ce0845fb4be8cfcb8404f9bd8b728891",
+    "questions": "fc6292aa25283bcd0043344805675353f19b68c22aa84cb930c2a6b58cac63ee",
+    "judgments": "d6b186b60227260ffe4f7903b9485cbdd552be71810217adc7046bd75a25859d"
+  },
+  "settings": null,
+  "provenance": {
+    "kind": "synthetic_contract"
+  },
+  "cases": [
+    {
+      "case_id": "c-paraphrase",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-filler-a"
+        },
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-delivery-b"
+        }
+      ]
+    },
+    {
+      "case_id": "c-exact",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-filler-a"
+        },
+        {
+          "record_id": "r-filler-b"
+        },
+        {
+          "record_id": "r-filler-c"
+        },
+        {
+          "record_id": "r-filler-d"
+        },
+        {
+          "record_id": "r-filler-e"
+        },
+        {
+          "record_id": "r-identifier"
+        }
+      ]
+    },
+    {
+      "case_id": "c-cross-project",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-lookalike"
+        }
+      ]
+    },
+    {
+      "case_id": "c-duplicates",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-delivery-b"
+        }
+      ]
+    },
+    {
+      "case_id": "c-changed",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-decision-old"
+        },
+        {
+          "record_id": "r-decision-new"
+        }
+      ]
+    },
+    {
+      "case_id": "c-stable",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-preference-other"
+        },
+        {
+          "record_id": "r-filler-a"
+        },
+        {
+          "record_id": "r-preference-old"
+        }
+      ]
+    },
+    {
+      "case_id": "c-missing",
+      "status": "ok",
+      "reported_outcome": "insufficient_evidence",
+      "results": [
+        {
+          "record_id": "r-budget-note"
+        }
+      ]
+    },
+    {
+      "case_id": "c-unrelated",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-weather"
+        },
+        {
+          "record_id": "r-filler-a"
+        }
+      ]
+    },
+    {
+      "case_id": "c-conflicted",
+      "status": "ok",
+      "reported_outcome": "insufficient_evidence",
+      "results": [
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-conflict-b"
+        }
+      ]
+    },
+    {
+      "case_id": "c-multifact",
+      "status": "ok",
+      "reported_outcome": "supported",
+      "results": [
+        {
+          "record_id": "r-encryption"
+        },
+        {
+          "record_id": "r-filler-a"
+        },
+        {
+          "record_id": "r-filler-b"
+        },
+        {
+          "record_id": "r-filler-c"
+        },
+        {
+          "record_id": "r-filler-d"
+        },
+        {
+          "record_id": "r-key-rotation"
+        }
+      ]
+    }
+  ]
+}

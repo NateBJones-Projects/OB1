@@ -1,0 +1,661 @@
+{
+  "schema_version": 1,
+  "suite_version": "retrieval-v1",
+  "suite_fingerprints": {
+    "corpus": "82b4d1686dbc39f4f224d55bb5f886d8ce0845fb4be8cfcb8404f9bd8b728891",
+    "questions": "fc6292aa25283bcd0043344805675353f19b68c22aa84cb930c2a6b58cac63ee",
+    "judgments": "d6b186b60227260ffe4f7903b9485cbdd552be71810217adc7046bd75a25859d"
+  },
+  "evidence_class": "supplied_observations_unverified",
+  "actual_ranking_status": "unverified",
+  "ranking_contract": {
+    "maximum_ranked_results": 10,
+    "recall_cutoffs": [
+      5,
+      10
+    ],
+    "reciprocal_rank_cutoff": 10
+  },
+  "settings": {
+    "limit": 10,
+    "threshold": 0.5,
+    "filter": {}
+  },
+  "provenance": {
+    "kind": "observed_rankings",
+    "backend_revision": "f876a7d17c9919ead80e547c0db4787c9b757474",
+    "capture_sha256": "6eb380a3436bc641a8eb5f1ef7f69e1f21e167e5e930f59f9d7cba3c81f7e238",
+    "mapping_sha256": "ed96176caedeba14574c21bc43a192d512b8fc35aaad1c43ad47f70c10910f8d"
+  },
+  "metrics": {
+    "recall_at_5": {
+      "numerator": 7.0,
+      "denominator": 7,
+      "value": 1.0
+    },
+    "recall_at_10": {
+      "numerator": 7.0,
+      "denominator": 7,
+      "value": 1.0
+    },
+    "mrr_at_10": {
+      "numerator": 7.0,
+      "denominator": 7,
+      "value": 1.0
+    },
+    "duplicate_exposure_at_10": {
+      "numerator": 3,
+      "denominator": 56,
+      "value": 0.05357142857142857
+    },
+    "duplicate_slots_per_case_at_10": {
+      "numerator": 3,
+      "denominator": 10,
+      "value": 0.3
+    },
+    "duplicate_case_exposure_at_10": {
+      "numerator": 3,
+      "denominator": 10,
+      "value": 0.3
+    },
+    "stale_exposure_at_10": {
+      "numerator": 3,
+      "denominator": 56,
+      "value": 0.05357142857142857
+    },
+    "stale_slots_per_case_at_10": {
+      "numerator": 3,
+      "denominator": 10,
+      "value": 0.3
+    },
+    "stale_case_exposure_at_10": {
+      "numerator": 2,
+      "denominator": 10,
+      "value": 0.2
+    },
+    "misleading_exposure_at_10": {
+      "numerator": 7,
+      "denominator": 56,
+      "value": 0.125
+    },
+    "misleading_slots_per_case_at_10": {
+      "numerator": 7,
+      "denominator": 10,
+      "value": 0.7
+    },
+    "misleading_case_exposure_at_10": {
+      "numerator": 6,
+      "denominator": 10,
+      "value": 0.6
+    },
+    "insufficient_evidence_accuracy": {
+      "numerator": 3,
+      "denominator": 3,
+      "value": 1.0
+    },
+    "decision_accuracy": {
+      "numerator": 9,
+      "denominator": 10,
+      "value": 0.9
+    },
+    "error_cases": {
+      "numerator": 0,
+      "denominator": 10,
+      "value": 0.0
+    },
+    "complete_case_coverage": {
+      "numerator": 10,
+      "denominator": 10,
+      "value": 1.0
+    }
+  },
+  "cases": [
+    {
+      "case_id": "c-paraphrase",
+      "category": "paraphrase",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        }
+      ],
+      "reported_outcome": "supported",
+      "insufficient_evidence": false,
+      "judged_support_complete": true,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "recall_at_10": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "first_support_rank": 1,
+      "reciprocal_rank_at_10": 1.0,
+      "duplicate_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 6,
+        "value": 0.16666666666666666
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 6,
+        "value": 0.0
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 6,
+        "value": 0.0
+      }
+    },
+    {
+      "case_id": "c-exact",
+      "category": "exact-identifier",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-lookalike"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-decision-old"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence",
+      "insufficient_evidence": false,
+      "judged_support_complete": true,
+      "judged_decision_correct": false,
+      "recall_at_5": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "recall_at_10": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "first_support_rank": 1,
+      "reciprocal_rank_at_10": 1.0,
+      "duplicate_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 8,
+        "value": 0.0
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 8,
+        "value": 0.0
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 8,
+        "value": 0.125
+      }
+    },
+    {
+      "case_id": "c-cross-project",
+      "category": "cross-project-lookalike",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-lookalike"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-encryption"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-delivery-b"
+        }
+      ],
+      "reported_outcome": "supported",
+      "insufficient_evidence": false,
+      "judged_support_complete": true,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "recall_at_10": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "first_support_rank": 1,
+      "reciprocal_rank_at_10": 1.0,
+      "duplicate_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 6,
+        "value": 0.0
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 6,
+        "value": 0.0
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 6,
+        "value": 0.16666666666666666
+      }
+    },
+    {
+      "case_id": "c-duplicates",
+      "category": "duplicates",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-lookalike"
+        }
+      ],
+      "reported_outcome": "supported",
+      "insufficient_evidence": false,
+      "judged_support_complete": true,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "recall_at_10": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "first_support_rank": 1,
+      "reciprocal_rank_at_10": 1.0,
+      "duplicate_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 8,
+        "value": 0.125
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 8,
+        "value": 0.0
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 8,
+        "value": 0.125
+      }
+    },
+    {
+      "case_id": "c-changed",
+      "category": "changed-decision",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-decision-old"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-encryption"
+        }
+      ],
+      "reported_outcome": "supported",
+      "insufficient_evidence": false,
+      "judged_support_complete": true,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "recall_at_10": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "first_support_rank": 1,
+      "reciprocal_rank_at_10": 1.0,
+      "duplicate_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 7,
+        "value": 0.0
+      },
+      "stale_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 7,
+        "value": 0.14285714285714285
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 7,
+        "value": 0.14285714285714285
+      }
+    },
+    {
+      "case_id": "c-stable",
+      "category": "stable-older-preference",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-preference-old"
+        }
+      ],
+      "reported_outcome": "supported",
+      "insufficient_evidence": false,
+      "judged_support_complete": true,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "recall_at_10": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0
+      },
+      "first_support_rank": 1,
+      "reciprocal_rank_at_10": 1.0,
+      "duplicate_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 1,
+        "value": 0.0
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 1,
+        "value": 0.0
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 1,
+        "value": 0.0
+      }
+    },
+    {
+      "case_id": "c-missing",
+      "category": "missing-evidence",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-decision-old"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence",
+      "insufficient_evidence": true,
+      "judged_support_complete": false,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "recall_at_10": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "first_support_rank": null,
+      "reciprocal_rank_at_10": null,
+      "duplicate_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 7,
+        "value": 0.0
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 7,
+        "value": 0.0
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 7,
+        "value": 0.14285714285714285
+      }
+    },
+    {
+      "case_id": "c-unrelated",
+      "category": "unrelated-results",
+      "status": "ok",
+      "ranked_results": [],
+      "reported_outcome": "insufficient_evidence",
+      "insufficient_evidence": true,
+      "judged_support_complete": false,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "recall_at_10": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "first_support_rank": null,
+      "reciprocal_rank_at_10": null,
+      "duplicate_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      }
+    },
+    {
+      "case_id": "c-conflicted",
+      "category": "unresolved-contradiction",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-lookalike"
+        },
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-decision-old"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence",
+      "insufficient_evidence": true,
+      "judged_support_complete": false,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "recall_at_10": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "first_support_rank": null,
+      "reciprocal_rank_at_10": null,
+      "duplicate_exposure_at_10": {
+        "numerator": 1,
+        "denominator": 10,
+        "value": 0.1
+      },
+      "stale_exposure_at_10": {
+        "numerator": 2,
+        "denominator": 10,
+        "value": 0.2
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 2,
+        "denominator": 10,
+        "value": 0.2
+      }
+    },
+    {
+      "case_id": "c-multifact",
+      "category": "multiple-required-facts",
+      "status": "ok",
+      "ranked_results": [
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-encryption"
+        },
+        {
+          "record_id": "r-lookalike"
+        }
+      ],
+      "reported_outcome": "supported",
+      "insufficient_evidence": false,
+      "judged_support_complete": true,
+      "judged_decision_correct": true,
+      "recall_at_5": {
+        "numerator": 2,
+        "denominator": 2,
+        "value": 1.0
+      },
+      "recall_at_10": {
+        "numerator": 2,
+        "denominator": 2,
+        "value": 1.0
+      },
+      "first_support_rank": 1,
+      "reciprocal_rank_at_10": 1.0,
+      "duplicate_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 3,
+        "value": 0.0
+      },
+      "stale_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 3,
+        "value": 0.0
+      },
+      "misleading_exposure_at_10": {
+        "numerator": 0,
+        "denominator": 3,
+        "value": 0.0
+      }
+    }
+  ]
+}

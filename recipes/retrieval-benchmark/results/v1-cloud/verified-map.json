@@ -1,0 +1,97 @@
+[
+  {
+    "fixture_id": "r-delivery-a",
+    "backend_id": "32604208-c1f0-40ff-943b-f8aca2c317fb",
+    "text_sha256": "9ea5a15735a64553407f22b937465e22dc62a3410dfa07eebe1ee5e94cf34ebc"
+  },
+  {
+    "fixture_id": "r-delivery-b",
+    "backend_id": "b91b0d3e-1a09-40f6-a3f8-cf998c0f35ba",
+    "text_sha256": "3389321c5155f0156a5f27a14dc6308c328747d7fc25e574937762391dd0d0bb"
+  },
+  {
+    "fixture_id": "r-identifier",
+    "backend_id": "9d7b1bfa-b63e-475c-8873-be1b18e813e7",
+    "text_sha256": "30544bb83921889241f3cc346d842b9ce4049bd9767761d767f1687137f5a52e"
+  },
+  {
+    "fixture_id": "r-lookalike",
+    "backend_id": "61421473-726a-4270-8eb5-6c8edc43ae0f",
+    "text_sha256": "dc980e5c80f981ae2a28b16cc6b8da1811bab4680295c959657656963b02a816"
+  },
+  {
+    "fixture_id": "r-decision-old",
+    "backend_id": "9d56ef4a-6c14-4d47-94f1-6968dee6dfba",
+    "text_sha256": "44505eee895892828a080dec549c1f900e19901abf3b2c2024d26c5a4ff34008"
+  },
+  {
+    "fixture_id": "r-decision-new",
+    "backend_id": "af4f33e5-4847-4f59-8d80-74e3c5db3382",
+    "text_sha256": "10c1ac115c7629b296c814ef94dd745fc7a4daba02c90cc727cf3ea973c888f1"
+  },
+  {
+    "fixture_id": "r-preference-old",
+    "backend_id": "e7358dab-b799-46c8-a27d-47cd456bdc17",
+    "text_sha256": "6c45037fa4436498eef5bcace7d00367dbea9f6339c726f225595ea0f12512e9"
+  },
+  {
+    "fixture_id": "r-preference-other",
+    "backend_id": "eab99a26-e01c-40e2-a8b2-b93017370c72",
+    "text_sha256": "e1e653609c7d271e1c54119157f87aaea057df82046b4152f0d63a69141341c9"
+  },
+  {
+    "fixture_id": "r-conflict-a",
+    "backend_id": "1b0f521d-7173-48f6-8af4-04f70bc9cd40",
+    "text_sha256": "98ce75545f7b7b6cd44a9ce7f76c548dd53959da760a68b4ce5fc4dd3aee3c5b"
+  },
+  {
+    "fixture_id": "r-conflict-b",
+    "backend_id": "67f8e4d0-63c5-4b0e-8fb0-8032409dcd66",
+    "text_sha256": "0b0d3f2d18d31691351b248ce1dcffb98630a6aa23b72962aa5ba8a2cf6b6d2c"
+  },
+  {
+    "fixture_id": "r-budget-note",
+    "backend_id": "dec50e08-d1ca-4ffa-886f-d5affd22301e",
+    "text_sha256": "53d6c29439ca08854a418f2d0b4d45f5d83f23a4814fcb07e7efff5feb2d53c1"
+  },
+  {
+    "fixture_id": "r-weather",
+    "backend_id": "e3a99ed8-7c2f-4d01-82b3-03d780e50daa",
+    "text_sha256": "db0bf1afbe0c4c33c498bd0323bb481d7206721ad19289a3af92c3e26c2db600"
+  },
+  {
+    "fixture_id": "r-encryption",
+    "backend_id": "16f5d78a-0be2-4db8-a831-10d9b5ab7fb7",
+    "text_sha256": "dda0e177fe84ae2e781dd12d804c3b6d3dc11872d353ed876bc149138ecbfb28"
+  },
+  {
+    "fixture_id": "r-key-rotation",
+    "backend_id": "9b792200-ca3c-4c37-9362-3d6e6e71c301",
+    "text_sha256": "a78545fa116234af4e62333cce040dcdc863ddf27e36dfb6c2fe53a2dcddb531"
+  },
+  {
+    "fixture_id": "r-filler-a",
+    "backend_id": "213e04e0-5fb8-4f54-99af-a7b725df7984",
+    "text_sha256": "f5bc666a9f761110f6d3dcebd789d7c9abcbecffbea6f44786adba000280d643"
+  },
+  {
+    "fixture_id": "r-filler-b",
+    "backend_id": "19d39c95-6016-4fab-b6fc-4f3572e29ed8",
+    "text_sha256": "f6e0ec51f9d35ca8d1b5e2c565cb2f7152e78d8d3ddc44551273bbf92e0b8a7e"
+  },
+  {
+    "fixture_id": "r-filler-c",
+    "backend_id": "db55cca7-09fc-41f8-94ad-55737406ee44",
+    "text_sha256": "f7be2e28c84daa650181ef414f73505c29b9f220bdf2f0392f1dd4bab89ce908"
+  },
+  {
+    "fixture_id": "r-filler-d",
+    "backend_id": "6d7ffc81-5753-4340-9c87-bfb9c9b1c9da",
+    "text_sha256": "b3d1d9609b651398966666700fc953343d572b7eafce0ab79c0f190607e869a4"
+  },
+  {
+    "fixture_id": "r-filler-e",
+    "backend_id": "4f2a8812-0333-40b7-b328-33b101ec5cae",
+    "text_sha256": "9446ab7872b842bc91069f1175e8dfa4f9b5d56d9da2de1bb93f41b078a8b007"
+  }
+]
