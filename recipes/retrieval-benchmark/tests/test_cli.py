@@ -251,3 +251,38 @@ def test_U145_a_refused_env_file_exits_1_with_one_line_naming_its_mode(tmp_path)
     message = cli.err.getvalue().strip()
     assert len(message.splitlines()) == 1
     assert "0640" in message
+
+
+class HeldOutput:
+    """A stdout that shows text only once flushed, as a terminal does with a line that has no newline yet."""
+
+    def __init__(self):
+        self.pending = ""
+        self.shown = ""
+
+    def write(self, text):
+        self.pending += text
+
+    def flush(self):
+        self.shown += self.pending
+        self.pending = ""
+
+
+def test_U146_the_wipe_prompt_is_flushed_before_waiting_for_input(tmp_path):
+    brain = FakeBrain()
+    brain.add_rows(2)
+    cli = Cli(tmp_path, brain=brain)
+    out = HeldOutput()
+    shown_when_asked = []
+
+    def read_line():
+        shown_when_asked.append(out.shown)
+        return env.PROJECT_REF + "\n"
+
+    code = live_run.main(
+        ["wipe"], environ=env.environ(), transport=cli.transport,
+        read_line=read_line, out=out, err=io.StringIO(),
+    )
+
+    assert code == 0
+    assert "Type the target identifier" in shown_when_asked[0]

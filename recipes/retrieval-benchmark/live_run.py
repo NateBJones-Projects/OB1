@@ -102,7 +102,7 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
                 ops.cleanup(args.run_dir, rest)
                 out.write("Cleanup done: the benchmark rows were deleted and the brain is empty.\n")
             else:
-                ops.wipe(rest, read_line or sys.stdin.readline, out.write)
+                ops.wipe(rest, read_line or sys.stdin.readline, lambda text: (out.write(text), out.flush()))
                 out.write("\nThe brain holds no thoughts.\n")
         except Stop as stop:
             err.write(" ".join(stop.reason.split()) + "\n")
