@@ -3,10 +3,10 @@
 import pytest
 
 from harness.rest import RestClient
-from harness.types import Stop, TransportError
+from harness.types import Stop
 from tests.helpers import env
 from tests.helpers.fake_brain import FakeBrain
-from tests.helpers.fake_transport import FakeTransport, json_response
+from tests.helpers.fake_transport import FakeTransport
 
 THOUGHTS = "/rest/v1/thoughts"
 

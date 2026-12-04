@@ -1,3 +1,5 @@
+"""harness/settings.py: credentials from the environment and env files, and revision validation."""
+
 import os
 
 import pytest
@@ -46,25 +48,25 @@ def test_U64_env_file_with_mode_600_is_accepted(tmp_path):
     assert settings.load_credentials({}, str(path)).mcp_key == "file-key"
 
 
-def test_U65_env_file_with_group_or_other_bits_is_refused(tmp_path):
-    for mode, shown in ((0o640, "0640"), (0o604, "0604")):
-        path = _write_env_file(tmp_path, "OB1_MCP_KEY=secret-value-xyz\n", mode=mode)
-        with pytest.raises(Stop) as excinfo:
-            settings.load_credentials({}, str(path))
-        message = str(excinfo.value)
-        assert shown in message
-        assert "secret-value-xyz" not in message
-        assert "\n" not in message
+@pytest.mark.parametrize("mode, shown", [(0o640, "0640"), (0o604, "0604")])
+def test_U65_env_file_with_group_or_other_bits_is_refused(tmp_path, mode, shown):
+    path = _write_env_file(tmp_path, "OB1_MCP_KEY=secret-value-xyz\n", mode=mode)
+    with pytest.raises(Stop) as excinfo:
+        settings.load_credentials({}, str(path))
+    message = str(excinfo.value)
+    assert shown in message
+    assert "secret-value-xyz" not in message
+    assert "\n" not in message
 
 
 def test_U66_revision_of_40_lowercase_hex_is_accepted():
     assert settings.validate_revision(env.REVISION) == env.REVISION
 
 
-def test_U67_revision_of_39_or_41_characters_is_rejected():
-    for bad in (env.REVISION[:39], env.REVISION + "a"):
-        with pytest.raises(Stop):
-            settings.validate_revision(bad)
+@pytest.mark.parametrize("bad", [env.REVISION[:39], env.REVISION + "a"], ids=["39-characters", "41-characters"])
+def test_U67_revision_of_39_or_41_characters_is_rejected(bad):
+    with pytest.raises(Stop):
+        settings.validate_revision(bad)
 
 
 def test_U68_revision_with_uppercase_hex_is_rejected():

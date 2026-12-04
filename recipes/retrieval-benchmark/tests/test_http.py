@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from harness.http import urllib_transport
-from harness.types import Response, TransportError
+from harness.types import TransportError
 
 
 @contextlib.contextmanager
