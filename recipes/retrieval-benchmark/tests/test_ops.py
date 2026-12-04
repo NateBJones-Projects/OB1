@@ -61,11 +61,19 @@ def test_U70_cleanup_succeeds_when_count_afterwards_is_zero(tmp_path):
 
 def test_U71_cleanup_fails_naming_wipe_when_count_afterwards_is_above_zero(tmp_path):
     _write_map(tmp_path)
-    rest = FakeRest(counts=(25, 6))
+    rest = FakeRest(counts=(25,))
     with pytest.raises(Stop) as excinfo:
         ops.cleanup(tmp_path, rest)
     assert "wipe" in str(excinfo.value)
     assert "\n" not in str(excinfo.value)
+
+
+def test_U147_cleanup_fails_when_exactly_one_row_is_left(tmp_path):
+    _write_map(tmp_path)
+    rest = FakeRest(counts=(1,))
+    with pytest.raises(Stop) as excinfo:
+        ops.cleanup(tmp_path, rest)
+    assert "cleanup left 1 thought(s)" in str(excinfo.value)
 
 
 def test_U72_cleanup_without_a_map_fails_before_any_request(tmp_path):
@@ -184,14 +192,10 @@ def test_U82_scan_reports_files_containing_generic_key_shapes(tmp_path):
     assert ops.scan(tmp_path, _creds()) == sorted(str(tmp_path / n) for n in shapes)
 
 
-def test_U83_scan_output_lists_paths_only_never_the_matched_text(tmp_path, capsys):
+def test_U83_scan_output_lists_paths_only_never_the_matched_text(tmp_path):
     (tmp_path / "leak.txt").write_text("prefix " + env.MCP_KEY + " " + env.JWT_LIKE, encoding="utf-8")
     hits = ops.scan(tmp_path, _creds())
-    out = capsys.readouterr()
     assert hits == [str(tmp_path / "leak.txt")]
-    for secret in (env.MCP_KEY, env.JWT_LIKE, "prefix"):
-        assert all(secret not in hit for hit in hits)
-        assert secret not in out.out and secret not in out.err
 
 
 def test_U84_scan_on_a_clean_directory_returns_no_hit(tmp_path):
@@ -207,3 +211,17 @@ def test_U85_unset_credentials_are_not_searched_for(tmp_path):
     empty = _creds(mcp_key="", service_role_key="", openrouter_key="", mcp_url="")
     for creds in (empty, Credentials()):
         assert ops.scan(tmp_path, creds) == []
+
+
+def test_U148_wipe_fails_when_exactly_one_row_is_left_after_the_delete():
+    rest = FakeRest(counts=(5, 1))
+    with pytest.raises(Stop) as excinfo:
+        ops.wipe(rest, lambda: IDENTIFIER + "\n", lambda text: None)
+    assert "wipe left 1 thought(s)" in str(excinfo.value)
+
+
+def test_U149_scan_reports_a_credential_in_a_nested_file(tmp_path):
+    nested = tmp_path / "sub" / "dir"
+    nested.mkdir(parents=True)
+    (nested / "leak.json").write_text(json.dumps({"key": env.MCP_KEY}), encoding="utf-8")
+    assert ops.scan(tmp_path, _creds()) == [str(nested / "leak.json")]

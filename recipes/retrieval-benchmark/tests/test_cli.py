@@ -160,10 +160,14 @@ def test_U133_a_completed_run_prints_the_run_directory_the_headline_metrics_and_
 
     assert code == 0, cli.err.getvalue()
     printed = cli.out.getvalue()
-    metrics = json.loads((cli.run_dir / "report.json").read_text(encoding="utf-8"))["metrics"]
-    assert str(cli.run_dir) in printed
-    for name in ("recall_at_5", "recall_at_10", "insufficient_evidence_accuracy", "decision_accuracy"):
-        assert "%s: %g/%d" % (name, metrics[name]["numerator"], metrics[name]["denominator"]) in printed
+    lines = printed.splitlines()
+    assert lines[:5] == [
+        "Run complete: %s" % cli.run_dir,
+        "  recall_at_5: 5.5/7",
+        "  recall_at_10: 7/7",
+        "  insufficient_evidence_accuracy: 2/3",
+        "  decision_accuracy: 9/10",
+    ]
     assert "live_run.py cleanup --run-dir %s" % cli.run_dir in printed
     assert cli.err.getvalue() == ""
 
@@ -286,3 +290,29 @@ def test_U146_the_wipe_prompt_is_flushed_before_waiting_for_input(tmp_path):
 
     assert code == 0
     assert "Type the target identifier" in shown_when_asked[0]
+
+
+def test_U150_cleanup_and_wipe_exit_1_naming_a_missing_supabase_variable_before_any_network_call(tmp_path):
+    for command in (["cleanup", "--run-dir", str(tmp_path / "run-1")], ["wipe"]):
+        for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"):
+            cli = Cli(tmp_path)
+
+            code = cli.main(command, environ=env.environ(**{name: None}))
+
+            assert code == 1, (command[0], name)
+            assert cli.err.getvalue() == "missing environment variable: %s\n" % name, (command[0], name)
+            assert cli.transport.requests == [], (command[0], name)
+
+
+def test_U151_scan_prints_one_line_per_hit_naming_only_the_path(tmp_path):
+    run_dir = tmp_path / "run-1"
+    run_dir.mkdir()
+    leak = run_dir / "leak.txt"
+    leak.write_text("prefix " + env.MCP_KEY + " " + env.JWT_LIKE, encoding="utf-8")
+    cli = Cli(tmp_path)
+
+    code = cli.main(["scan", "--run-dir", str(run_dir)])
+
+    assert code == 1
+    assert cli.out.getvalue() == "credential found in: %s\n" % leak
+    assert cli.err.getvalue() == ""

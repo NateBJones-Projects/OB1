@@ -602,11 +602,11 @@ def test_U119_ok_cases_list_fixture_ids_without_scores_and_error_cases_are_empty
     world.run()
 
     contract = paths.contract_cases()
-    for case in world.json("observations.json")["cases"]:
-        if case["case_id"] == "c-exact":
-            assert case == {"case_id": "c-exact", "status": "error", "results": [], "reported_outcome": None}
-        else:
-            assert case == contract[case["case_id"]], case["case_id"]
+    error_case = {"case_id": "c-exact", "status": "error", "results": [], "reported_outcome": None}
+    expected = [
+        error_case if q["case_id"] == "c-exact" else contract[q["case_id"]] for q in paths.questions()
+    ]
+    assert world.json("observations.json")["cases"] == expected
 
 
 def test_U108_both_rows_of_the_delivery_pair_keep_their_ranked_slots(tmp_path):
@@ -682,15 +682,22 @@ def test_U123_provenance_md_names_the_backend_models_digests_and_headline_metric
     world.run()
 
     text = (world.run_dir / "provenance.md").read_text(encoding="utf-8")
-    metrics = world.json("report.json")["metrics"]
+    lines = text.splitlines()
     expected = [
-        "cloud", env.PROJECT_REF, env.REVISION, env.EMBEDDING_MODEL, "384", env.CONSUMER_MODEL, SERVED_MODEL,
-        sha256_of(world.run_dir / "capture.json"), sha256_of(world.run_dir / "verified-map.json"),
+        "- target: cloud (%s)" % env.PROJECT_REF,
+        "- backend revision: %s" % env.REVISION,
+        "- embedding model: %s (384 dimensions)" % env.EMBEDDING_MODEL,
+        "- consumer model requested: %s" % env.CONSUMER_MODEL,
+        "- consumer model served: %s" % SERVED_MODEL,
+        "- capture.json sha256: %s" % sha256_of(world.run_dir / "capture.json"),
+        "- verified-map.json sha256: %s" % sha256_of(world.run_dir / "verified-map.json"),
+        "- recall_at_5: 5.5/7",
+        "- recall_at_10: 7/7",
+        "- insufficient_evidence_accuracy: 2/3",
+        "- decision_accuracy: 9/10",
     ]
-    for name in ("recall_at_5", "recall_at_10", "insufficient_evidence_accuracy", "decision_accuracy"):
-        expected.append("%s: %g/%d" % (name, metrics[name]["numerator"], metrics[name]["denominator"]))
-    for needle in expected:
-        assert needle in text, needle
+    for line in expected:
+        assert line in lines, line
 
 
 def test_U105_a_run_completes_without_the_harness_ever_opening_judgments(tmp_path, monkeypatch):
