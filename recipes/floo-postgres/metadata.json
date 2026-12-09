@@ -1,0 +1,32 @@
+{
+  "name": "Open Brain on Floo Postgres",
+  "description": "Provision the OB1 brain database (thoughts table, pgvector search, and upsert) on Floo managed Postgres instead of Supabase, and point the existing Open Brain MCP setup at its connection string.",
+  "category": "recipes",
+  "author": {
+    "name": "Patrick Donohoe",
+    "github": "pdonohoe02"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": [
+      "Floo"
+    ],
+    "tools": [
+      "psql",
+      "An MCP-capable AI client"
+    ]
+  },
+  "requires_skills": [],
+  "tags": [
+    "floo",
+    "postgres",
+    "pgvector",
+    "alternative-architecture",
+    "database"
+  ],
+  "difficulty": "intermediate",
+  "estimated_time": "30 minutes",
+  "created": "2026-12-09",
+  "updated": "2026-12-09"
+}
