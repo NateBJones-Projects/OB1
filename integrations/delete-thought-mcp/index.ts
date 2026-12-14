@@ -18,6 +18,12 @@
  *   SUPABASE_URL
  *   SUPABASE_SERVICE_ROLE_KEY
  *   MCP_ACCESS_KEY
+ *   DELETE_TOMBSTONES   optional, default off. `on`, `true`, `1` or `yes`
+ *                       deletes through the tombstone_thought RPC from
+ *                       `schemas/thought-tombstones`; anything else (or
+ *                       unset) keeps the plain hard delete above. When on and
+ *                       the RPC is not installed, the tool refuses to delete
+ *                       rather than fall back to a plain delete.
  *
  * Extension hook:
  *   If you install the thought_audit schema (see `schemas/thought-audit`)
@@ -40,6 +46,95 @@ const MCP_ACCESS_KEY = Deno.env.get("MCP_ACCESS_KEY")!;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+// Tombstone mode is opt-in: only an explicit "on" value enables it. Unset,
+// empty or unrecognised values keep the original hard-delete behaviour.
+const TOMBSTONES_ON = ["on", "true", "1", "yes"].includes(
+  (Deno.env.get("DELETE_TOMBSTONES") ?? "").trim().toLowerCase(),
+);
+
+// Fixed, content-free reason code accepted by tombstone_thought
+// (pattern ^[a-z][a-z0-9._-]{0,63}$).
+const TOMBSTONE_REASON = "user-request";
+
+const DESCRIPTION_HARD_DELETE =
+  "Permanently delete a thought by UUID. The row is hard-deleted — recovery depends on your database backups. Returns a confirmation including the prior content length so the caller can log what was removed.";
+
+const DESCRIPTION_TOMBSTONE =
+  "Permanently delete a thought by UUID and record a tombstone for its content. The row is removed (recovery depends on your database backups) and the same text is barred from being captured again until clear_tombstone is run, while the tombstone barrier trigger is enabled. Returns a confirmation including the prior content length and the tombstoned fingerprints.";
+
+type RpcError = { code?: string; message?: string } | null;
+
+function isMissingRpc(error: RpcError): boolean {
+  if (!error) return false;
+  return error.code === "PGRST202" ||
+    /could not find the function/i.test(error.message ?? "");
+}
+
+function textResult(text: string, isError = false) {
+  return {
+    content: [{ type: "text" as const, text }],
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+async function tombstoneDelete(id: string, priorLength: number) {
+  const { data, error } = await supabase.rpc("tombstone_thought", {
+    p_thought_id: id,
+    p_reason: TOMBSTONE_REASON,
+  });
+
+  if (isMissingRpc(error)) {
+    return textResult(
+      "delete_thought refused: DELETE_TOMBSTONES is on but the tombstone_thought function is not installed. " +
+        "Install schemas/thought-tombstones, or turn DELETE_TOMBSTONES off to use the plain hard delete. Nothing was deleted.",
+      true,
+    );
+  }
+
+  if (error?.code === "P0002") {
+    return textResult(`Thought not found: ${id}`, true);
+  }
+
+  if (error) {
+    return textResult(`delete_thought error: ${error.message}`, true);
+  }
+
+  const result = (data ?? {}) as {
+    status?: string;
+    fingerprints?: string[];
+    other_rows_with_fingerprint?: number;
+  };
+  const fingerprints = Array.isArray(result.fingerprints)
+    ? result.fingerprints.join(", ")
+    : "";
+
+  if (result.status === "already_tombstoned") {
+    return textResult(
+      `Thought ${id} was already deleted and tombstoned by another request (fingerprints: ${fingerprints}).`,
+    );
+  }
+
+  if (result.status !== "tombstoned") {
+    return textResult(
+      `delete_thought error: unexpected tombstone_thought result: ${JSON.stringify(data)}`,
+      true,
+    );
+  }
+
+  const others = result.other_rows_with_fingerprint ?? 0;
+  const lines = [
+    `Deleted thought ${id} (prior content length: ${priorLength} chars).`,
+    `Its content is now barred from re-import until clear_tombstone is run (fingerprints: ${fingerprints}).`,
+    "The bar holds only while the trg_thoughts_tombstone_barrier trigger on thoughts is enabled.",
+  ];
+  if (others > 0) {
+    lines.push(
+      `Note: ${others} other thought(s) still share a tombstoned fingerprint and were left in place.`,
+    );
+  }
+  return textResult(lines.join("\n"));
+}
+
 // --- MCP Server Setup ---
 
 const server = new McpServer({
@@ -51,8 +146,7 @@ server.registerTool(
   "delete_thought",
   {
     title: "Delete Thought",
-    description:
-      "Permanently delete a thought by UUID. The row is hard-deleted — recovery depends on your database backups. Returns a confirmation including the prior content length so the caller can log what was removed.",
+    description: TOMBSTONES_ON ? DESCRIPTION_TOMBSTONE : DESCRIPTION_HARD_DELETE,
     inputSchema: {
       id: z.string().uuid().describe("UUID of the thought to delete"),
     },
@@ -76,6 +170,13 @@ server.registerTool(
           ],
           isError: true,
         };
+      }
+
+      if (TOMBSTONES_ON) {
+        return await tombstoneDelete(
+          id,
+          typeof existing.content === "string" ? existing.content.length : 0,
+        );
       }
 
       const { error } = await supabase.from("thoughts").delete().eq("id", id);
@@ -123,6 +224,30 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE",
 };
 
+/**
+ * Constant-time compare for the MCP access key. Fails closed: an unset or
+ * empty configured key never matches. Uses `crypto.subtle.timingSafeEqual`
+ * where available (Deno), falling back to a manual XOR loop. Both paths
+ * short-circuit on length mismatch, which is acceptable for fixed-length keys.
+ */
+function timingSafeEqualStrings(a: string, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  if (a.length !== b.length) return false;
+  const enc = new TextEncoder();
+  const aBuf = enc.encode(a);
+  const bBuf = enc.encode(b);
+  const subtle = (crypto as unknown as {
+    subtle?: { timingSafeEqual?: (x: ArrayBufferView, y: ArrayBufferView) => boolean };
+  }).subtle;
+  if (typeof subtle?.timingSafeEqual === "function") {
+    return subtle.timingSafeEqual(aBuf, bBuf);
+  }
+  // Fallback: manual XOR loop, constant-time across equal-length inputs.
+  let diff = 0;
+  for (let i = 0; i < aBuf.length; i++) diff |= aBuf[i] ^ bBuf[i];
+  return diff === 0;
+}
+
 const app = new Hono();
 
 app.options("*", (c) => c.text("ok", 200, corsHeaders));
@@ -141,7 +266,7 @@ app.all("*", async (c) => {
 
   const provided =
     c.req.header("x-brain-key") || new URL(c.req.url).searchParams.get("key");
-  if (!provided || provided !== MCP_ACCESS_KEY) {
+  if (!provided || !timingSafeEqualStrings(provided, MCP_ACCESS_KEY)) {
     return c.json({ error: "Invalid or missing access key" }, 401, corsHeaders);
   }
 

@@ -14,10 +14,13 @@ This integration deploys a second Edge Function that exposes exactly one tool, `
 
 **Recovery:** this is a hard delete, not a soft delete. Recovery depends on your Supabase project's database backups (daily backups are available on paid tiers; Point-in-Time Recovery on higher tiers). If you need recoverable deletes, install the companion `schemas/thought-audit` schema and extend this function to write an audit row with the prior content before the delete — see the "Audit hook" section below.
 
+**Optional tombstones:** with the `DELETE_TOMBSTONES` setting turned on, a delete also records a tombstone so the deleted text cannot be silently re-imported. See [Tombstone mode (optional)](#tombstone-mode-optional).
+
 ## Prerequisites
 
 - Working Open Brain setup ([guide](../../docs/01-getting-started.md))
 - Supabase CLI installed
+- Optional, for tombstone mode only: the [`schemas/thought-tombstones`](https://github.com/NateBJones-Projects/OB1/tree/main/schemas/thought-tombstones) schema installed
 
 ## Credential Tracker
 
@@ -68,6 +71,14 @@ supabase secrets set MCP_ACCESS_KEY="your-mcp-access-key"
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by the Supabase platform.
 
+Optional: to delete through tombstones, install [`schemas/thought-tombstones`](https://github.com/NateBJones-Projects/OB1/tree/main/schemas/thought-tombstones) first, then:
+
+```bash
+supabase secrets set DELETE_TOMBSTONES="on"
+```
+
+Leave it unset to keep the plain hard delete. See [Tombstone mode (optional)](#tombstone-mode-optional).
+
 ### 3. Deploy
 
 ```bash
@@ -104,6 +115,21 @@ Run through this short verification sequence:
 
 The [MCP Tool Audit & Optimization Guide](../../docs/05-tool-audit.md) explains how to manage your tool surface area as you add this and other custom connectors.
 
+## Tombstone mode (optional)
+
+A plain delete leaves no trace, so the next import or sync that replays the same source can bring the deleted text straight back. Tombstone mode closes that gap.
+
+| `DELETE_TOMBSTONES` | What `delete_thought` does |
+| --- | --- |
+| unset, or anything other than `on`, `true`, `1`, `yes` (default) | Exactly the original behaviour: pre-flight fetch, then a plain hard delete of the row. |
+| `on`, `true`, `1` or `yes` | Pre-flight fetch, then `tombstone_thought(id, 'user-request')`, which records the content fingerprint in `thought_tombstones` and removes the row in one transaction. |
+
+In tombstone mode the success message says the thought was deleted, lists the tombstoned fingerprints, and notes that its content is barred from re-import until `clear_tombstone` is run. The bar only holds while the `trg_thoughts_tombstone_barrier` trigger is enabled. It installs disabled; see the [thought-tombstones README](https://github.com/NateBJones-Projects/OB1/blob/main/schemas/thought-tombstones/README.md) to turn it on. Unknown ids still return `Thought not found: <id>`.
+
+If the setting is on but `tombstone_thought` is not installed, the tool **refuses** and deletes nothing. You asked for tombstones, so it never quietly falls back to a plain delete. Install `schemas/thought-tombstones` or turn the setting off.
+
+To bring back a tombstoned text on purpose, run `SELECT public.clear_tombstone('<fingerprint>', 'user-restore');` and capture it again as a new thought.
+
 ## Audit Hook (optional)
 
 If you also install `schemas/thought-audit`, extend this function to write an audit row before the delete so the prior `content`, `metadata`, and `created_at` are preserved in `thought_audit` for recovery or historical audit queries. A minimal sketch:
@@ -133,6 +159,11 @@ Solution: Ensure your service role has DELETE permission on `public.thoughts`. T
 
 **Issue: Tool succeeds but the row is still visible in the Table Editor**
 Solution: The Table Editor caches results. Reload the page, or run `select id from thoughts where id = '<uuid>'` directly in the SQL Editor to confirm the row is gone.
+
+**Issue: `delete_thought refused: DELETE_TOMBSTONES is on but the tombstone_thought function is not installed`**
+Solution: Run [`schemas/thought-tombstones/schema.sql`](https://github.com/NateBJones-Projects/OB1/blob/main/schemas/thought-tombstones/schema.sql) in the SQL Editor, or unset `DELETE_TOMBSTONES` to go back to the plain hard delete. If you just installed the schema, the API's schema cache may be stale: run `NOTIFY pgrst, 'reload schema';` and try again. Nothing is deleted while this message appears.
+
+**Security note:** Access keys are compared in constant time (`crypto.subtle.timingSafeEqual`), and an unset or empty `MCP_ACCESS_KEY` rejects every request.
 
 ## Attribution
 
