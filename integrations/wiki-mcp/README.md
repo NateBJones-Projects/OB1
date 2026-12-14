@@ -136,6 +136,8 @@ Solution: The `schemas/wiki-pages` schema is not applied to this project. Apply 
 **Issue: `wiki_write_section` keeps returning `action=pending`.**
 Solution: This is by design. The target section is human-owned (`origin='manual'` or `locked`), so generated writes park as pending drafts rather than overwriting. Do not retry — a human accepts the draft (for example via the schema's `wiki_accept_pending` RPC), after which writes resume normally.
 
+**Security note:** Access keys are compared in constant time (`crypto.subtle.timingSafeEqual`), and an unset or empty `MCP_ACCESS_KEY` rejects every request.
+
 ## Attribution
 
 Ported from a multi-client persistent-wiki design so any Open Brain user can opt in to the wiki tools without touching the core server.
