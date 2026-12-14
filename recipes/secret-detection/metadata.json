@@ -1,0 +1,21 @@
+{
+  "name": "Secret Detection and Redaction",
+  "description": "A dependency-free Deno/TypeScript library that detects API keys, tokens, passwords and other secrets in text with prefix- and key-anchored rules, and redacts them to typed placeholders before anything is stored or sent to a model.",
+  "category": "recipes",
+  "author": {
+    "name": "Alan Shurafa",
+    "github": "alanshurafa"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": [],
+    "tools": ["Deno 2+ (to run the tests)", "Supabase Edge Functions (to use it at capture time)"]
+  },
+  "requires_skills": [],
+  "tags": ["security", "secrets", "redaction", "sensitivity", "privacy", "deno"],
+  "difficulty": "intermediate",
+  "estimated_time": "20 minutes",
+  "created": "2026-12-14",
+  "updated": "2026-12-14"
+}
