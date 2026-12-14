@@ -134,6 +134,8 @@ Solution: Ensure your service role has DELETE permission on `public.thoughts`. T
 **Issue: Tool succeeds but the row is still visible in the Table Editor**
 Solution: The Table Editor caches results. Reload the page, or run `select id from thoughts where id = '<uuid>'` directly in the SQL Editor to confirm the row is gone.
 
+**Security note:** Access keys are compared in constant time (`crypto.subtle.timingSafeEqual`), and an unset or empty `MCP_ACCESS_KEY` rejects every request.
+
 ## Attribution
 
 Adapted from a multi-participant capture design used across live Claude / ChatGPT / Codex sessions. Released as a standalone integration so any Open Brain user can opt in without modifying the core server.
