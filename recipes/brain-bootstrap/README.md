@@ -89,7 +89,7 @@ Every bundle builds on the core stack, so every bundle installs the protected `e
 
 ### Tombstones (optional)
 
-[`schemas/thought-tombstones`](../../schemas/thought-tombstones/README.md) records the fingerprint of a deleted thought so an importer or sync job cannot quietly bring it back. It is off unless you pass `--with-tombstones`:
+[`schemas/thought-tombstones`](https://github.com/NateBJones-Projects/OB1/blob/main/schemas/thought-tombstones/README.md) records the fingerprint of a deleted thought so an importer or sync job cannot quietly bring it back. It is off unless you pass `--with-tombstones`:
 
 ```bash
 node bootstrap.mjs --project-ref YOUR_PROJECT_REF --with-tombstones --yes
@@ -101,7 +101,7 @@ The flag installs the schema and nothing else. It does **not** enable the barrie
 ALTER TABLE public.thoughts ENABLE TRIGGER trg_thoughts_tombstone_barrier;
 ```
 
-Read the [thought-tombstones README](../../schemas/thought-tombstones/README.md) first: it explains what the barrier refuses and how to undo it. Making `delete_thought` write tombstones is a separate setting on the [delete-thought-mcp](../../integrations/delete-thought-mcp/README.md) server, which this recipe does not deploy.
+Read the [thought-tombstones README](https://github.com/NateBJones-Projects/OB1/blob/main/schemas/thought-tombstones/README.md) first: it explains what the barrier refuses and how to undo it. Making `delete_thought` write tombstones is a separate setting on the [delete-thought-mcp](../../integrations/delete-thought-mcp/README.md) server, which this recipe does not deploy.
 
 ## What Gets Applied, and Why the Order
 
