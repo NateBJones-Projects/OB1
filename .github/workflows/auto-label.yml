@@ -1,8 +1,17 @@
 name: Auto-Label PRs
 
+# This workflow runs on `pull_request`, not `pull_request_target`. GitHub
+# blocks `pull_request_target` on public repositories by default (enforced
+# 2026-12-02), which stopped this job from starting and left the required
+# `label` check unreported on every new commit.
+#
+# On a fork PR the token here is read-only, so this job works out the labels
+# and reports the `label` check. OB1 PR Follow-Ups, which runs with a write
+# token from the default branch, applies them. Keep the path map below in sync
+# with the "Apply contribution labels" step in ob1-pr-followups.yml.
 on:
-  pull_request_target:
-    types: [opened, synchronize]
+  pull_request:
+    types: [opened, synchronize, reopened]
     branches: [main]
 
 permissions:
@@ -17,7 +26,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const { data: files } = await github.rest.pulls.listFiles({
+            const files = await github.paginate(github.rest.pulls.listFiles, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: context.issue.number,
@@ -48,14 +57,22 @@ jobs:
               }
             }
 
-            if (labels.size > 0) {
+            if (labels.size === 0) {
+              console.log('No contribution directories detected, no labels applied.');
+              return;
+            }
+
+            const names = [...labels];
+            try {
               await github.rest.issues.addLabels({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: context.issue.number,
-                labels: [...labels],
+                labels: names,
               });
-              console.log(`Applied labels: ${[...labels].join(', ')}`);
-            } else {
-              console.log('No contribution directories detected, no labels applied.');
+              console.log(`Applied labels: ${names.join(', ')}`);
+            } catch (error) {
+              // Fork PRs get a read-only token on pull_request events.
+              if (error.status !== 403) throw error;
+              core.notice(`Detected labels: ${names.join(', ')}. This run has a read-only token, so OB1 PR Follow-Ups applies them.`);
             }
