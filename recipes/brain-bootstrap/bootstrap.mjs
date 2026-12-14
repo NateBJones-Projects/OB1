@@ -33,6 +33,9 @@
  *   --dry-run             Print the full plan; make no network calls.
  *   --skip-functions      Apply SQL + secrets but do not deploy Edge Functions.
  *   --skip-verify         Do not run the health check / smoke scripts.
+ *   --with-tombstones     Also apply schemas/thought-tombstones (schema only: the
+ *                         barrier trigger stays disabled and DELETE_TOMBSTONES is
+ *                         NOT set; see the README to turn either on). Default off.
  *   --yes                 Skip the confirmation prompt.
  *   --repo-root <path>    Override the repo checkout root (default: two levels up).
  *
@@ -44,6 +47,9 @@
  *   OPENROUTER_API_KEY      Passed through to the functions if present (needed
  *   OPENAI_API_KEY          for embeddings, metadata extraction, and the
  *   ANTHROPIC_API_KEY       wiki-profile worker's LLM synthesis).
+ *   BRAIN_TIMEZONE          Optional IANA zone (e.g. America/New_York), passed
+ *                           through if present. enhanced-mcp refuses `when`
+ *                           time phrases without it. Never defaulted.
  *
  * No dependencies beyond the Node standard library. Node 20+.
  */
@@ -186,6 +192,14 @@ const SCHEMA_STEPS = {
     file: "schemas/enhanced-thoughts/schema.sql",
     label: "enhanced-thoughts (typed columns + search/stats RPCs)",
   },
+  hybridSearch: {
+    file: "schemas/hybrid-search/schema.sql",
+    label: "hybrid-search (fused text + semantic search; needs enhanced-thoughts)",
+  },
+  thoughtTombstones: {
+    file: "schemas/thought-tombstones/schema.sql",
+    label: "thought-tombstones (opt-in; barrier trigger stays disabled)",
+  },
   entityExtraction: {
     file: "schemas/entity-extraction/schema.sql",
     label: "entity-extraction (entities, edges, consolidation_log)",
@@ -217,6 +231,13 @@ const FUNCTIONS = {
     dir: "integrations/open-brain-rest",
     files: ["index.ts", "deno.json"],
   },
+  // enhanced-mcp keeps its helpers in its own _shared/ folder (imported as
+  // ./_shared/*), so `dirs` copies that folder in beside index.ts.
+  "enhanced-mcp": {
+    dir: "integrations/enhanced-mcp",
+    files: ["index.ts", "deno.json"],
+    dirs: ["_shared"],
+  },
   "wiki-mcp": {
     dir: "integrations/wiki-mcp",
     files: ["index.ts", "deno.json"],
@@ -233,50 +254,79 @@ const FUNCTIONS = {
   },
 };
 
+// thought-tombstones is not part of any bundle. --with-tombstones adds it right
+// after hybrid-search (so after enhanced-thoughts, which supplies the
+// content_fingerprint column it requires). Schema only: nothing here enables
+// the barrier trigger or the DELETE_TOMBSTONES setting.
+function schemasFor(bundle, opts) {
+  if (!opts.withTombstones) return bundle.schemas;
+  const out = [];
+  for (const key of bundle.schemas) {
+    out.push(key);
+    if (key === "hybridSearch") out.push("thoughtTombstones");
+  }
+  return out;
+}
+
 // Bundle -> ordered schema steps + Edge Functions. Order matters: every hard
 // prerequisite an actual schema enforces is respected (workflow-status before
 // enhanced-thoughts' upsert override; entity-extraction's edges before
 // typed-reasoning-edges; crm-core before crm-engagement).
 const BUNDLES = {
   core: {
-    schemas: ["core", "workflowStatus", "enhancedThoughts"],
-    functions: ["open-brain-rest"],
-    smokes: ["live"],
+    schemas: ["core", "workflowStatus", "enhancedThoughts", "hybridSearch"],
+    functions: ["open-brain-rest", "enhanced-mcp"],
+    smokes: ["live", "mcp"],
   },
   wiki: {
     schemas: [
       "core",
       "workflowStatus",
       "enhancedThoughts",
+      "hybridSearch",
       "entityExtraction",
       "typedReasoningEdges",
       "wikiPages",
     ],
-    functions: ["open-brain-rest", "wiki-mcp", "wiki-profile"],
-    smokes: ["live", "wiki"],
+    functions: ["open-brain-rest", "enhanced-mcp", "wiki-mcp", "wiki-profile"],
+    smokes: ["live", "mcp", "wiki"],
   },
   crm: {
-    schemas: ["core", "workflowStatus", "enhancedThoughts", "crmCore", "crmEngagement"],
-    functions: ["open-brain-rest", "crm-mcp"],
-    smokes: ["live", "crm"],
+    schemas: [
+      "core",
+      "workflowStatus",
+      "enhancedThoughts",
+      "hybridSearch",
+      "crmCore",
+      "crmEngagement",
+    ],
+    functions: ["open-brain-rest", "enhanced-mcp", "crm-mcp"],
+    smokes: ["live", "mcp", "crm"],
   },
   "wiki-crm": {
     schemas: [
       "core",
       "workflowStatus",
       "enhancedThoughts",
+      "hybridSearch",
       "entityExtraction",
       "typedReasoningEdges",
       "wikiPages",
       "crmCore",
       "crmEngagement",
     ],
-    functions: ["open-brain-rest", "wiki-mcp", "crm-mcp", "wiki-profile"],
-    smokes: ["live", "wiki", "crm"],
+    functions: ["open-brain-rest", "enhanced-mcp", "wiki-mcp", "crm-mcp", "wiki-profile"],
+    smokes: ["live", "mcp", "wiki", "crm"],
   },
 };
 
 const LLM_KEYS = ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"];
+
+// Non-secret settings passed through to the functions when present in the
+// environment. BRAIN_TIMEZONE has no default on purpose: enhanced-mcp refuses
+// time phrases without it rather than guess a zone. QUOTE_FENCE is not passed
+// through, so the fence stays on (its default).
+const SETTING_KEYS = ["BRAIN_TIMEZONE"];
 
 // ---------------------------------------------------------------------------
 // Small pure helpers
@@ -302,7 +352,7 @@ function parseArgs(argv) {
       inlineValue = name.slice(eq + 1);
       name = name.slice(0, eq);
     }
-    if (bools.has(name)) {
+    if (bools.has(name) || name === "with-tombstones") {
       if (inlineValue !== undefined) fail(`Flag --${name} does not take a value.`);
       flags[camel(name)] = true;
     } else if (values.has(name)) {
@@ -338,6 +388,10 @@ function functionsBaseUrl(projectRef) {
 
 function gatewayUrl(projectRef) {
   return `${functionsBaseUrl(projectRef)}/open-brain-rest`;
+}
+
+function enhancedMcpUrl(projectRef) {
+  return `${functionsBaseUrl(projectRef)}/enhanced-mcp`;
 }
 
 function wikiProfileHealthUrl(projectRef) {
@@ -552,6 +606,16 @@ function deployFunction(name, spec, projectRef, token, repoRoot, workdir) {
     fs.copyFileSync(src, path.join(destDir, path.basename(file)));
   }
 
+  // Sub-folders that live inside the function's own folder (enhanced-mcp's
+  // _shared), copied beside index.ts.
+  for (const sub of spec.dirs || []) {
+    const src = path.join(repoRoot, spec.dir, sub);
+    if (!fs.existsSync(src)) {
+      return { name, ok: false, detail: `missing folder ${spec.dir}/${sub}` };
+    }
+    fs.cpSync(src, path.join(destDir, sub), { recursive: true });
+  }
+
   // deno.json living outside the function folder (wiki-profile).
   if (spec.denoJson) {
     const src = path.join(repoRoot, spec.denoJson);
@@ -650,6 +714,34 @@ async function checkWikiProfileHealth(url) {
   }
 }
 
+// enhanced-mcp is a POST-only MCP server (no /health route). Prove two things:
+// a request with no key is refused (401), and a tools/list call with the key
+// returns the tool list. The key is only ever sent as a header, never printed.
+async function checkEnhancedMcp(url, accessKey) {
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+  const headers = {
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+  };
+  try {
+    const anon = await fetch(url, { method: "POST", headers, body });
+    if (anon.status !== 401) {
+      return { ok: false, detail: `expected 401 without a key, got HTTP ${anon.status}` };
+    }
+    const res = await fetch(url, { method: "POST", headers: { ...headers, "x-brain-key": accessKey }, body });
+    const text = await res.text();
+    if (!res.ok) return { ok: false, detail: `tools/list HTTP ${res.status}` };
+    const names = [...text.matchAll(/"name"\s*:\s*"(brain_[a-z_]+)"/g)].map((m) => m[1]);
+    const unique = new Set(names);
+    if (!unique.has("brain_search_thoughts")) {
+      return { ok: false, detail: "tools/list answered but brain_search_thoughts is missing" };
+    }
+    return { ok: true, detail: `401 without key; tools/list ok (${unique.size} brain_* tools)` };
+  } catch (err) {
+    return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 function runSmoke(scriptRel, repoRoot, restUrl, accessKey) {
   const script = path.join(repoRoot, scriptRel);
   if (!fs.existsSync(script)) {
@@ -694,7 +786,7 @@ function renderPlan(bundleName, bundle, projectRef, repoRoot, opts) {
 
   log("");
   info("1. SQL schemas applied via Management API, in this order:");
-  bundle.schemas.forEach((key, idx) => {
+  schemasFor(bundle, opts).forEach((key, idx) => {
     const s = SCHEMA_STEPS[key];
     const size = s.file === null ? byteLength(CORE_SETUP_SQL) : safeSize(path.join(repoRoot, s.file));
     info(`     ${idx + 1}. ${s.label}  [${size} bytes]${s.file ? `  (${s.file})` : "  (inline core setup)"}`);
@@ -718,6 +810,14 @@ function renderPlan(bundleName, bundle, projectRef, repoRoot, opts) {
   const present = LLM_KEYS.filter((k) => process.env[k]);
   if (present.length) info(`     - passthrough from env: ${present.join(", ")}`);
   else info("     - no OPENROUTER/OPENAI/ANTHROPIC key in env (embeddings + wiki-profile need one; see README)");
+  const settings = SETTING_KEYS.filter((k) => process.env[k]);
+  if (settings.length) info(`     - settings from env: ${settings.join(", ")}`);
+  else if (bundle.functions.includes("enhanced-mcp")) {
+    info("     - BRAIN_TIMEZONE not in env (enhanced-mcp refuses `when` time phrases without it; see README)");
+  }
+  if (opts.withTombstones) {
+    info("     - DELETE_TOMBSTONES is NOT set (tombstones install schema-only; see README)");
+  }
 
   log("");
   if (opts.skipVerify) {
@@ -733,6 +833,8 @@ function renderPlan(bundleName, bundle, projectRef, repoRoot, opts) {
           info(`     - wiki-smoke.mjs: SKIP (${WIKI_SMOKE_SKIP_REASON})`);
         }
         info(`     - GET <functions-url>/wiki-profile/health  (worker liveness)`);
+      } else if (smk === "mcp") {
+        info(`     - POST ${projectRef ? functionsBaseUrl(projectRef) : "<functions-url>"}/enhanced-mcp  (401 without key; tools/list with key)`);
       } else {
         info(`     - node ${SMOKE_SCRIPTS[smk]}`);
       }
@@ -834,7 +936,8 @@ async function main() {
 
   // --- Step 2: Apply SQL ---
   step("2. Apply SQL schemas");
-  for (const key of bundle.schemas) {
+  const schemaKeys = schemasFor(bundle, flags);
+  for (const key of schemaKeys) {
     const s = SCHEMA_STEPS[key];
     const sql = readSchemaSql(s, repoRoot);
     process.stdout.write(`  applying ${s.label} [${byteLength(sql)} bytes] ... `);
@@ -846,7 +949,7 @@ async function main() {
       fail(`Applying '${s.label}' failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  ok(`${bundle.schemas.length} schema step(s) applied (idempotent — safe to re-run).`);
+  ok(`${schemaKeys.length} schema step(s) applied (idempotent — safe to re-run).`);
 
   // --- Step 3: Deploy functions ---
   const deployResults = [];
@@ -881,6 +984,9 @@ async function main() {
     step("4. Set secrets");
     const pairs = { MCP_ACCESS_KEY: accessKey };
     for (const key of LLM_KEYS) {
+      if (process.env[key]) pairs[key] = process.env[key];
+    }
+    for (const key of SETTING_KEYS) {
       if (process.env[key]) pairs[key] = process.env[key];
     }
     const names = Object.keys(pairs);
@@ -920,6 +1026,9 @@ async function main() {
           }
           const wp = await checkWikiProfileHealth(wikiProfileHealthUrl(projectRef));
           verdicts.push({ surface: "wiki-profile /health", ...wp });
+        } else if (smk === "mcp") {
+          const r = await checkEnhancedMcp(enhancedMcpUrl(projectRef), accessKey);
+          verdicts.push({ surface: "enhanced-mcp tools/list", ...r });
         } else {
           const r = runSmoke(SMOKE_SCRIPTS[smk], repoRoot, restUrl, accessKey);
           verdicts.push({ surface: `${smk}-smoke.mjs`, ...r });
@@ -963,6 +1072,21 @@ async function main() {
   log(`    ${vercelDeployUrl(projectRef)}`);
   log("");
   log("  In the Vercel form, NEXT_PUBLIC_API_URL is pre-filled; paste the SESSION_SECRET above.");
+
+  if (bundle.functions.includes("enhanced-mcp")) {
+    log("");
+    log("  Protected MCP server (connect your AI client here, key in the x-brain-key header):");
+    log(`    ${enhancedMcpUrl(projectRef)}`);
+    if (!process.env.BRAIN_TIMEZONE) {
+      log("    BRAIN_TIMEZONE is not set, so `when` time phrases are refused until you run:");
+      log('    supabase secrets set BRAIN_TIMEZONE="<your IANA zone>"');
+    }
+  }
+  if (flags.withTombstones) {
+    log("");
+    log("  thought-tombstones: schema installed only. The barrier trigger is still disabled and");
+    log("  DELETE_TOMBSTONES is not set. See schemas/thought-tombstones/README.md to turn either on.");
+  }
 
   // A failed function deploy or secrets write is always a real failure.
   // Smoke/health verdicts only count when verification actually ran.
