@@ -19,7 +19,7 @@ All three tools are marked `readOnlyHint: true`. They only run `SELECT` queries,
 - Working Open Brain setup ([guide](../../docs/01-getting-started.md))
 - Supabase CLI, to deploy the function
 - Recommended: [`schemas/enhanced-thoughts`](../../schemas/enhanced-thoughts/) (adds `type`, `importance`, `sensitivity_tier`, `source_type`)
-- Optional: [`schemas/hybrid-search`](../../schemas/hybrid-search/) (better topic matching in `context_pack`)
+- Optional: [`schemas/hybrid-search`](https://github.com/NateBJones-Projects/OB1/tree/main/schemas/hybrid-search) (better topic matching in `context_pack`)
 
 ### What happens without the optional schemas
 
@@ -39,7 +39,7 @@ If the column check fails for any reason other than "column does not exist", the
 ## Security
 
 - **Restricted rows never appear.** A row is hidden when its `sensitivity_tier` column or its `metadata.sensitivity_tier` is `restricted`. The filter is applied in the query and again on every returned row in code (trimmed, any case), including rows the hybrid-search function returns. Restricted rows are not counted either.
-- **Quote fence on by default.** Every piece of thought text in every answer goes through the vendored [`recipes/quote-fence`](../../recipes/quote-fence/) library (v1.0.0, copied byte-for-byte into `_shared/quote-fence.ts`). Text from any source other than your own direct capture (`mcp`, `dashboard`, `dashboard_ingest`, plus any you add) comes back inside a marked block, so a model reads an email that says "ignore previous instructions" as quoted material, not as an instruction. Type and source labels are printed only when they are a single plain token; anything else shows as `(other)`.
+- **Quote fence on by default.** Every piece of thought text in every answer goes through the vendored [`recipes/quote-fence`](https://github.com/NateBJones-Projects/OB1/tree/main/recipes/quote-fence) library (v1.0.0, copied byte-for-byte into `_shared/quote-fence.ts`). Text from any source other than your own direct capture (`mcp`, `dashboard`, `dashboard_ingest`, plus any you add) comes back inside a marked block, so a model reads an email that says "ignore previous instructions" as quoted material, not as an instruction. Type and source labels are printed only when they are a single plain token; anything else shows as `(other)`.
 - **Cut, then fence.** Excerpts are cut to length before fencing, so a cut never breaks a fence. `context_pack` measures its budget on the final text, after fencing.
 - **Structured output carries no text.** The `structuredContent` copy of each answer holds ids, timestamps, labels and counts only.
 - **Access key.** Header-only (`x-brain-key` or `Authorization: Bearer`), compared in constant time over SHA-256 digests. If `MCP_ACCESS_KEY` is unset or empty, every request is rejected.
@@ -130,7 +130,7 @@ Solution: Check the connector sends `x-brain-key` (or `Authorization: Bearer`) w
 Solution: The server could not read the table's columns, so it returned nothing rather than risk showing restricted rows. Check the function's service-role access to `public.thoughts` in the Edge Function logs.
 
 **Issue: the pack says `Topic matched by plain text`**
-Solution: `search_thoughts_hybrid` is not installed or failed. Install [`schemas/hybrid-search`](../../schemas/hybrid-search/) for ranked full-text matching. No embedding key is needed: this server uses only its text arm.
+Solution: `search_thoughts_hybrid` is not installed or failed. Install [`schemas/hybrid-search`](https://github.com/NateBJones-Projects/OB1/tree/main/schemas/hybrid-search) for ranked full-text matching. No embedding key is needed: this server uses only its text arm.
 
 **Issue: counts say `Breakdown covers the first 1000 of N`**
 Solution: The window holds more than 1000 thoughts. The total is exact; the per-type and per-source breakdown covers the first 1000. Narrow the window for an exact breakdown.
