@@ -1,0 +1,20 @@
+{
+  "name": "Context MCP Server",
+  "description": "Three read-only session-context tools: delta (what changed in a window), chronicle (a day's thoughts in order) and context_pack (a budgeted start-of-session bundle). No model calls, quote-fenced output, restricted rows never shown.",
+  "category": "integrations",
+  "author": {
+    "name": "Alan Shurafa",
+    "github": "alanshurafa"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": ["Supabase"],
+    "tools": ["Supabase CLI"]
+  },
+  "tags": ["mcp", "tools", "context", "delta", "chronicle", "read-only"],
+  "difficulty": "intermediate",
+  "estimated_time": "15 minutes",
+  "created": "2026-12-14",
+  "updated": "2026-12-14"
+}
