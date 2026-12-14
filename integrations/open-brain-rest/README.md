@@ -91,3 +91,5 @@ Run without `--apply` first for a dry run. The seed writes through `/capture`, s
 - Duplicate review uses a local token-similarity scan in v1. It is intentionally simple and cheap for solo/small-team OB1 deployments.
 - Semantic search and capture require `OPENROUTER_API_KEY`.
 - Reflection and smart-ingest routes are compatibility surfaces. If the optional tables/workers are missing, the dashboard still works for the core thoughts/workflow/search/audit surfaces.
+- Access keys are compared in constant time (`crypto.subtle.timingSafeEqual`), and an unset or empty `MCP_ACCESS_KEY` rejects every request.
+- Read routes (for example `/thoughts`, `/search`) return thought text raw, without a quote fence, because they serve the dashboard where a person reads the text. An agent pointed at this gateway gets raw text and should use the MCP server instead.

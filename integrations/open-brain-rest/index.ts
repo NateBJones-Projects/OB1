@@ -92,9 +92,33 @@ const reflectionSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
+/**
+ * Constant-time compare for the MCP access key. Fails closed: an unset or
+ * empty configured key never matches. Uses `crypto.subtle.timingSafeEqual`
+ * where available (Deno), falling back to a manual XOR loop. Both paths
+ * short-circuit on length mismatch, which is acceptable for fixed-length keys.
+ */
+function timingSafeEqualStrings(a: string, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  if (a.length !== b.length) return false;
+  const enc = new TextEncoder();
+  const aBuf = enc.encode(a);
+  const bBuf = enc.encode(b);
+  const subtle = (crypto as unknown as {
+    subtle?: { timingSafeEqual?: (x: ArrayBufferView, y: ArrayBufferView) => boolean };
+  }).subtle;
+  if (typeof subtle?.timingSafeEqual === "function") {
+    return subtle.timingSafeEqual(aBuf, bBuf);
+  }
+  // Fallback: manual XOR loop, constant-time across equal-length inputs.
+  let diff = 0;
+  for (let i = 0; i < aBuf.length; i++) diff |= aBuf[i] ^ bBuf[i];
+  return diff === 0;
+}
+
 function auth(c: { req: { header: (name: string) => string | undefined; url: string } }) {
   const provided = c.req.header("x-brain-key") || new URL(c.req.url).searchParams.get("key");
-  return Boolean(provided && provided === MCP_ACCESS_KEY);
+  return Boolean(provided && timingSafeEqualStrings(provided, MCP_ACCESS_KEY));
 }
 
 function intParam(value: string | null, fallback: number, min = 0, max = 1000) {
