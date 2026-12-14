@@ -705,17 +705,32 @@ server.registerTool(
         throw new Error("upsert_thought returned no result");
       }
 
-      if (safeEmbedding(prepared.embedding)) {
-        const { error: embError } = await supabase
-          .from("thoughts")
-          .update({ embedding: prepared.embedding })
-          .eq("id", thoughtId);
-        if (embError) {
-          return toolFailure(
-            `Thought ${thoughtId} saved, but its embedding failed to store (${embError.message}). ` +
-              `It will not appear in semantic search until re-embedded.`,
-          );
-        }
+      // The same `upsert_thought` reads type, source_type, importance,
+      // quality_score and sensitivity_tier from `p_payload.metadata`, but
+      // prepareThoughtPayload returns them top-level, so without this every
+      // capture lands as tier "standard" with the RPC's importance default.
+      // Write the classified columns in the same follow-up update, and run it
+      // even when there is no embedding so the columns are always set.
+      const columnUpdate: Record<string, unknown> = {
+        type: prepared.type,
+        source_type: prepared.source_type,
+        importance: prepared.importance,
+        quality_score: prepared.quality_score,
+        sensitivity_tier: prepared.sensitivity_tier,
+      };
+      const hasEmbedding = safeEmbedding(prepared.embedding);
+      if (hasEmbedding) columnUpdate.embedding = prepared.embedding;
+      const { error: updError } = await supabase
+        .from("thoughts")
+        .update(columnUpdate)
+        .eq("id", thoughtId);
+      if (updError) {
+        return toolFailure(
+          `Thought ${thoughtId} saved, but its classification` +
+            (hasEmbedding ? " and embedding" : "") +
+            ` failed to store (${updError.message}).` +
+            (hasEmbedding ? ` It will not appear in semantic search until re-embedded.` : ""),
+        );
       }
 
       return toolSuccess(
