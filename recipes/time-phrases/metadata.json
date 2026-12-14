@@ -1,0 +1,21 @@
+{
+  "name": "Time Phrase Resolver",
+  "description": "A dependency-free Deno/TypeScript library that turns phrases such as \"last Tuesday\" or \"since September\" into exact date ranges in a time zone you choose, with correct 23- and 25-hour clock-change days.",
+  "category": "recipes",
+  "author": {
+    "name": "Alan Shurafa",
+    "github": "alanshurafa"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": [],
+    "tools": ["Deno 2+"]
+  },
+  "requires_skills": [],
+  "tags": ["time", "dates", "search", "filters", "deno", "typescript", "timezone"],
+  "difficulty": "intermediate",
+  "estimated_time": "20 minutes",
+  "created": "2026-12-14",
+  "updated": "2026-12-14"
+}
