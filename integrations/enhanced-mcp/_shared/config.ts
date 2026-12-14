@@ -134,16 +134,18 @@ export const EXTRACTION_PROMPT = [
 
 // ── Sensitivity patterns ────────────────────────────────────────────────────
 
-/** Patterns that trigger "restricted" sensitivity tier. */
-export const RESTRICTED_PATTERNS: [RegExp, string][] = [
-  [/\b\d{3}-?\d{2}-?\d{4}\b/, "ssn_pattern"],
-  [/\b[A-Z]{1,2}\d{6,9}\b/, "passport_pattern"],
-  [/\b\d{8,17}\b.*\b(account|routing|iban)\b/i, "bank_account"],
-  [/\b(account|routing)\b.*\b\d{8,17}\b/i, "bank_account"],
-  [/\b(sk-|pk_live_|sk_live_|ghp_|gho_|AKIA)[A-Za-z0-9]{10,}/i, "api_key"],
-  [/\bpassword\s*[:=]\s*\S+/i, "password_value"],
-  [/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/, "credit_card"],
-];
+// The "restricted" tier is decided by the vendored secret detector
+// (`./secret-detection/`, from recipes/secret-detection): a detector hold or
+// any redactor match is restricted. See detectSensitivity in helpers.ts.
+
+/**
+ * Detector kinds that do not make a thought restricted. A password-manager
+ * pointer (`op://vault/item/field`) is where a secret should live, not the
+ * secret itself, and the redactor keeps it too.
+ */
+export const RESTRICTED_EXEMPT_KINDS: ReadonlySet<string> = new Set([
+  "op_reference",
+]);
 
 /** Patterns that trigger "personal" sensitivity tier. */
 export const PERSONAL_PATTERNS: [RegExp, string][] = [
