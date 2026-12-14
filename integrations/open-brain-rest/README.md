@@ -12,6 +12,12 @@
 
 Agent Memory stays in `integrations/agent-memory-api`. This gateway only handles the base `thoughts` operational surface.
 
+## Prerequisites
+
+- Working Open Brain setup ([guide](../../docs/01-getting-started.md))
+- Supabase CLI, linked to your project
+- The tables and columns listed under Required Database Shape
+
 ## Required Secrets
 
 Set these as Supabase function secrets:
@@ -50,7 +56,9 @@ The function expects `thoughts.id` to be a UUID. The dashboard now treats though
 
 ## Deploy
 
-From a Supabase workdir, copy or symlink this folder to `supabase/functions/open-brain-rest`, then deploy:
+1. From a Supabase workdir, copy or symlink this folder to `supabase/functions/open-brain-rest`.
+2. Set the secrets listed under Required Secrets.
+3. Deploy:
 
 ```bash
 supabase functions deploy open-brain-rest --no-verify-jwt --use-api --project-ref YOUR_PROJECT_REF
@@ -61,6 +69,10 @@ The dashboard should point `NEXT_PUBLIC_API_URL` at:
 ```text
 https://YOUR_PROJECT_REF.supabase.co/functions/v1/open-brain-rest
 ```
+
+## Expected Outcome
+
+`GET /health` returns `{"ok": true}` with the right `x-brain-key`, a wrong or missing key returns 401, and the dashboard loads stats and recent thoughts through the gateway.
 
 ## Smoke Test
 
@@ -93,3 +105,12 @@ Run without `--apply` first for a dry run. The seed writes through `/capture`, s
 - Reflection and smart-ingest routes are compatibility surfaces. If the optional tables/workers are missing, the dashboard still works for the core thoughts/workflow/search/audit surfaces.
 - Access keys are compared in constant time (`crypto.subtle.timingSafeEqual`), and an unset or empty `MCP_ACCESS_KEY` rejects every request.
 - Read routes (for example `/thoughts`, `/search`) return thought text raw, without a quote fence, because they serve the dashboard where a person reads the text. An agent pointed at this gateway gets raw text and should use the MCP server instead.
+- This gateway exposes REST routes, not MCP tools. If you also run MCP servers against the same brain, see the [MCP Tool Audit & Optimization Guide](../../docs/05-tool-audit.md) for keeping the tool surface small.
+
+## Troubleshooting
+
+**Issue: every request returns 401.**
+Solution: `MCP_ACCESS_KEY` is unset or differs from the `x-brain-key` header (or `?key=` parameter) you send. An unset or empty key rejects every request by design.
+
+**Issue: `/search` or `/capture` returns an embedding error.**
+Solution: set `OPENROUTER_API_KEY` as a function secret and redeploy.
