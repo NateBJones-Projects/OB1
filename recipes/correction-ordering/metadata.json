@@ -1,0 +1,21 @@
+{
+  "name": "Correction Ordering",
+  "description": "A dependency-free Deno/TypeScript library that puts a newer correcting thought ahead of the older thought it corrects in search results and labels the older one, without changing anything stored.",
+  "category": "recipes",
+  "author": {
+    "name": "Alan Shurafa",
+    "github": "alanshurafa"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": [],
+    "tools": ["Deno 2+"]
+  },
+  "requires_skills": [],
+  "tags": ["search", "ranking", "corrections", "deno", "typescript", "edge-function"],
+  "difficulty": "intermediate",
+  "estimated_time": "20 minutes",
+  "created": "2026-12-14",
+  "updated": "2026-12-14"
+}
