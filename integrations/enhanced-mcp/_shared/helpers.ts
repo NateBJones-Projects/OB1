@@ -22,7 +22,7 @@ import {
   MAX_SUMMARY_LENGTH,
   ENRICHMENT_RETRY_DELAY_MS,
   ALLOWED_TYPES,
-  RESTRICTED_PATTERNS,
+  RESTRICTED_EXEMPT_KINDS,
   PERSONAL_PATTERNS,
   EMBEDDING_DIMENSION,
   type ThoughtMetadata,
@@ -31,6 +31,7 @@ import {
   type PrepareThoughtOpts,
   type StructuredCapture,
 } from "./config.ts";
+import { detectSecretPatterns, redactEnvelope } from "./secret-detection/mod.ts";
 
 // ── Fetch with timeout ─────────────────────────────────────────────────────
 
@@ -78,6 +79,17 @@ export function asNumber(value: unknown, fallback: number, min: number, max: num
 
 export function asInteger(value: unknown, fallback: number, min: number, max: number): number {
   return Math.round(asNumber(value, fallback, min, max));
+}
+
+/** Matches any canonical 8-4-4-4-12 hex UUID (thoughts.id is a uuid). */
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Returns the trimmed, lower-cased UUID, or "" when the value is not one. */
+export function asUuid(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : "";
 }
 
 export function asBoolean(value: unknown, fallback: boolean): boolean {
@@ -531,16 +543,41 @@ export function sanitizeMetadata(value: unknown, sourceText: string): ThoughtMet
 
 // ── Sensitivity detection ──────────────────────────────────────────────────
 
-/** Test text against restricted and personal patterns. */
-export function detectSensitivity(text: string): SensitivityResult {
-  const reasons: string[] = [];
-
-  for (const [pattern, reason] of RESTRICTED_PATTERNS) {
-    if (pattern.test(text)) {
-      reasons.push(reason);
-      return { tier: "restricted", reasons };
+/**
+ * The secret kinds found in a text, never the text: every kind the vendored
+ * detector holds (bar RESTRICTED_EXEMPT_KINDS) plus every kind the redactor
+ * would replace. The redactor covers government ids, cards and bank numbers,
+ * which need a context word or a checksum. Text that cannot be scanned
+ * answers `unscannable`, so it is refused rather than stored.
+ */
+export function detectRestrictedKinds(text: string): string[] {
+  const kinds = new Set<string>();
+  const verdict = detectSecretPatterns(text);
+  if (verdict.outcome === "hold") {
+    if (verdict.kinds.length === 0) kinds.add(verdict.reason);
+    for (const kind of verdict.kinds) {
+      if (!RESTRICTED_EXEMPT_KINDS.has(kind)) kinds.add(kind);
     }
   }
+  try {
+    for (const { kind } of redactEnvelope([text]).redactions) kinds.add(kind);
+  } catch {
+    kinds.add("unscannable");
+  }
+  return [...kinds];
+}
+
+/**
+ * Restricted when the secret detector finds anything (reasons are the kinds
+ * found); otherwise personal when a personal pattern matches.
+ */
+export function detectSensitivity(text: string): SensitivityResult {
+  const restrictedKinds = detectRestrictedKinds(text);
+  if (restrictedKinds.length > 0) {
+    return { tier: "restricted", reasons: restrictedKinds };
+  }
+
+  const reasons: string[] = [];
 
   for (const [pattern, reason] of PERSONAL_PATTERNS) {
     if (pattern.test(text)) {

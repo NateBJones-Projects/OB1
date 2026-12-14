@@ -23,8 +23,26 @@ import {
   asInteger,
   asBoolean,
   asOptionalInteger,
+  asUuid,
+  UUID_PATTERN,
   isRecord,
 } from "./_shared/helpers.ts";
+import {
+  entityLeaves,
+  previewLine,
+  quoteFenceOn,
+  rowFence,
+  stripEchoedFence,
+  withheldNote,
+  type RowFence,
+} from "./_shared/fence.ts";
+import { orderByCorrections } from "./_shared/ordering.ts";
+import {
+  resolvePhraseNow,
+  resolveWhen,
+  inWindow,
+  windowFilter,
+} from "./_shared/time-window.ts";
 
 // ── Environment ───────────────────────────────────────────────────────────
 
@@ -37,7 +55,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 // ── Types ─────────────────────────────────────────────────────────────────
 
 type ThoughtRow = {
-  id: number;
+  id: string;
   content: string;
   content_fingerprint?: string | null;
   type: string;
@@ -51,10 +69,15 @@ type ThoughtRow = {
   rank?: number;
 };
 
+// schemas/enhanced-thoughts returns { id, fingerprint, matched_via }; older
+// copies returned { thought_id, action, content_fingerprint }. Accept both.
 type UpsertThoughtResult = {
-  thought_id: number;
-  action: string;
-  content_fingerprint: string;
+  thought_id?: string;
+  id?: string;
+  action?: string;
+  matched_via?: string | null;
+  content_fingerprint?: string;
+  fingerprint?: string;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -78,12 +101,213 @@ function truncateContent(content: string, maxLen: number): string {
   return content.slice(0, maxLen) + "...";
 }
 
+type SourceInfo = {
+  source_type: unknown;
+  sensitivity_tier: unknown;
+  metadata: unknown;
+};
+
+/**
+ * True when a row is restricted by its column or by a
+ * `metadata.sensitivity_tier` copy (the same rule search_thoughts_text
+ * applies server-side).
+ */
+function isRestricted(tier: unknown, metadata: unknown): boolean {
+  if (tier === "restricted") return true;
+  return isRecord(metadata) && metadata.sensitivity_tier === "restricted";
+}
+
+/**
+ * PostgREST filter that drops rows whose `metadata.sensitivity_tier` copy is
+ * restricted; used beside `.neq("sensitivity_tier", "restricted")`.
+ */
+const METADATA_NOT_RESTRICTED =
+  "metadata->>sensitivity_tier.is.null,metadata->>sensitivity_tier.neq.restricted";
+
+const LOOKUP_BATCH = 100;
+
+/**
+ * For RPCs that return neither `source_type` nor `sensitivity_tier`
+ * (match_thoughts, get_thought_connections): read them by id, so the
+ * restricted filter and the quote fence decide from the columns. Returns
+ * null when a lookup fails, and the caller refuses the whole read rather
+ * than return rows it could not check. A row the lookup does not find is
+ * treated as unknown: dropped by the restricted filter.
+ */
+async function lookupSources(
+  ids: unknown[],
+): Promise<Map<string, SourceInfo> | null> {
+  const map = new Map<string, SourceInfo>();
+  const wanted = ids.filter((id): id is string => typeof id === "string");
+  for (let at = 0; at < wanted.length; at += LOOKUP_BATCH) {
+    const { data, error } = await supabase
+      .from("thoughts")
+      .select("id, source_type, sensitivity_tier, metadata")
+      .in("id", wanted.slice(at, at + LOOKUP_BATCH));
+    if (error) {
+      console.error("thought source/sensitivity lookup failed", error);
+      return null;
+    }
+    for (const row of (data ?? []) as Record<string, unknown>[]) {
+      map.set(String(row.id), {
+        source_type: row.source_type,
+        sensitivity_tier: row.sensitivity_tier,
+        metadata: row.metadata,
+      });
+    }
+  }
+  return map;
+}
+
+/** Keeps only rows the lookup found and that are not restricted. */
+function dropRestricted<T extends Record<string, unknown>>(
+  rows: T[],
+  sources: Map<string, SourceInfo>,
+): T[] {
+  return rows.filter((row) => {
+    const found = sources.get(String(row.id));
+    return !!found && !isRestricted(found.sensitivity_tier, found.metadata);
+  });
+}
+
+/**
+ * Applies the quote fence to rows that carry `content` (and `metadata`):
+ * returns the fenced copies (withheld rows dropped), one text line per kept
+ * row built from the 500-character preview (cut first, then fenced), and how
+ * many rows were withheld.
+ */
+function fenceContentRows<T extends Record<string, unknown>>(
+  rows: T[],
+  sourceOf: (row: T) => { sourceType: unknown; metadata: unknown },
+  prefixOf: (row: T, index: number) => string,
+  previewMax: number,
+): { rows: T[]; lines: string[]; withheld: number } {
+  const kept: T[] = [];
+  const lines: string[] = [];
+  let withheld = 0;
+  for (const row of rows) {
+    const source = sourceOf(row);
+    const fence: RowFence | null = rowFence({
+      id: row.id,
+      sourceType: source.sourceType,
+      metadata: source.metadata,
+    });
+    if (!fence) {
+      withheld += 1;
+      continue;
+    }
+    const content = asString(row.content, "");
+    const prefix = prefixOf(row, kept.length);
+    kept.push({
+      ...row,
+      content: fence.text(content),
+      ...("metadata" in row ? { metadata: fence.leaves(row.metadata) } : {}),
+    });
+    lines.push(
+      previewLine(prefix, fence.text(truncateContent(content, previewMax)), fence.fenced),
+    );
+  }
+  return { rows: kept, lines, withheld };
+}
+
+/**
+ * The refusal for restricted content: names the kinds the secret detector
+ * found, never the matched text.
+ */
+function restrictedRefusal(subject: string, kinds: string[]): string {
+  const found = kinds.length > 0 ? kinds.join(", ") : "restricted content";
+  return (
+    `${subject} looks like it holds a secret or identifier (${found}). ` +
+    "Restricted content is local-only and cannot be stored through cloud MCP. " +
+    "Remove the value (or replace it with a password-manager reference) and try again."
+  );
+}
+
+function withNote(text: string, withheld: number): string {
+  const note = withheldNote(withheld);
+  return note ? `${text}\n${note}` : text;
+}
+
 // ── MCP Server ────────────────────────────────────────────────────────────
 
 const server = new McpServer({
   name: "open-brain-enhanced",
   version: "1.0.0",
 });
+
+// ── Fused search, time windows and correction ordering helpers ────────────
+
+/** How long a missing search_thoughts_hybrid is remembered before asking again. */
+const HYBRID_MISSING_TTL_MS = 5 * 60_000;
+let hybridMissingUntil = 0;
+
+/** PostgREST answers PGRST202 for a function it does not know; Postgres 42883. */
+function isMissingFunction(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === "PGRST202" ||
+    error.code === "42883" ||
+    /could not find the function|function .* does not exist/i.test(
+      error.message ?? "",
+    )
+  );
+}
+
+/** The hybrid RPC name; one place, so a test copy can point elsewhere. */
+const HYBRID_RPC = "search_thoughts_hybrid";
+
+/**
+ * Entity ids per thought when `schemas/entity-extraction` is installed
+ * (`thought_entities`), else undefined: correction ordering then asks for
+ * one more shared query term instead of a shared entity.
+ */
+async function entityIdsFor(
+  ids: string[],
+): Promise<Map<string, string[]> | undefined> {
+  if (ids.length === 0) return undefined;
+  if (!(await tableExists(supabase, "thought_entities"))) return undefined;
+  const map = new Map<string, string[]>();
+  for (let at = 0; at < ids.length; at += LOOKUP_BATCH) {
+    const { data, error } = await supabase
+      .from("thought_entities")
+      .select("thought_id, entity_id")
+      .in("thought_id", ids.slice(at, at + LOOKUP_BATCH));
+    if (error) {
+      console.error("thought_entities lookup failed; ordering without entities", error);
+      return undefined;
+    }
+    for (const row of (data ?? []) as Record<string, unknown>[]) {
+      const key = String(row.thought_id);
+      const list = map.get(key) ?? [];
+      list.push(String(row.entity_id));
+      map.set(key, list);
+    }
+  }
+  return map;
+}
+
+/** ` [corrected by #<id>]` for a corrected row, else "". */
+function correctedLabel(row: Record<string, unknown>): string {
+  return typeof row.corrected_by === "string"
+    ? ` [corrected by #${row.corrected_by}]`
+    : "";
+}
+
+/** Text answer and structured result for an ordered, fenced result list. */
+function searchResult(
+  rows: Record<string, unknown>[],
+  sourceOf: (row: Record<string, unknown>) => { sourceType: unknown; metadata: unknown },
+  prefixOf: (row: Record<string, unknown>, index: number) => string,
+  extra: Record<string, unknown>,
+  header: string[],
+) {
+  const fenced = fenceContentRows(rows, sourceOf, prefixOf, 500);
+  const lines = [...header, ...fenced.lines];
+  return toolSuccess(withNote(lines.join("\n"), fenced.withheld), {
+    results: fenced.rows,
+    ...(fenced.withheld > 0 && { withheld: fenced.withheld }),
+    ...extra,
+  });
+}
 
 // ── 1. brain_search_thoughts ────────────────────────────────────────────
 
@@ -92,14 +316,14 @@ server.registerTool(
   {
     title: "Search Thoughts (Enhanced)",
     description:
-      "Search over your stored thoughts. Supports semantic (vector) and text (full-text) modes. Namespaced with brain_ prefix to avoid collision with the stock search_thoughts tool when both MCP servers are connected.",
+      "Search over your stored thoughts. Semantic mode uses fused (vector + full-text) search when the hybrid-search schema is installed, and plain vector search otherwise; text mode is full-text only. Optional `when` takes a time phrase such as \"last week\". A newer thought that corrects an older one is listed first and the older one is labelled. Namespaced with brain_ prefix to avoid collision with the stock search_thoughts tool when both MCP servers are connected.",
     inputSchema: z.object({
       query: z.string().min(2).describe("Search query"),
       mode: z
         .enum(["semantic", "text"])
         .default("semantic")
         .optional()
-        .describe("Search mode: semantic (vector similarity) or text (full-text search)"),
+        .describe("Search mode: semantic (fused or vector) or text (full-text search)"),
       limit: z.number().int().min(1).max(50).default(8).optional(),
       offset: z
         .number()
@@ -115,6 +339,12 @@ server.registerTool(
         .default(0.3)
         .optional()
         .describe("Minimum similarity threshold (semantic mode only)"),
+      when: z
+        .string()
+        .optional()
+        .describe(
+          "Time phrase for created_at, e.g. \"last week\", \"yesterday\", \"in September\", \"since 2026-03-01\". Needs the BRAIN_TIMEZONE setting. Do not combine with start_date/end_date.",
+        ),
       start_date: z
         .string()
         .optional()
@@ -148,6 +378,12 @@ server.registerTool(
         return toolFailure("query must be at least 2 characters");
       }
 
+      const resolved = resolveWhen(raw.when, !!(startDate || endDate));
+      if (!resolved.ok) return toolFailure(resolved.message);
+      const window = resolved.value;
+      const windowHeader = window ? [`When: ${window.description}`] : [];
+      const windowPayload = window ? { when: window.range } : {};
+
       if (mode === "text") {
         const filter: Record<string, unknown> = {
           ...(metadataFilter as Record<string, unknown>),
@@ -155,6 +391,7 @@ server.registerTool(
         filter.exclude_restricted = true;
         if (startDate) filter.start_date = startDate;
         if (endDate) filter.end_date = endDate;
+        if (window) Object.assign(filter, windowFilter(window));
 
         const { data, error } = await supabase.rpc("search_thoughts_text", {
           p_query: query,
@@ -167,17 +404,15 @@ server.registerTool(
           throw new Error(`search_thoughts_text failed: ${error.message}`);
         }
 
-        const rows = (data ?? []) as ThoughtRow[];
+        const rows = ((data ?? []) as unknown as Record<string, unknown>[])
+          .filter((row) => inWindow(row.created_at, window));
         const totalCount =
-          rows.length > 0
-            ? Number(
-                (rows[0] as Record<string, unknown>).total_count ?? rows.length,
-              )
-            : 0;
+          rows.length > 0 ? Number(rows[0].total_count ?? rows.length) : 0;
 
         if (rows.length === 0) {
-          return toolSuccess("No matches found.", {
+          return toolSuccess([...windowHeader, "No matches found."].join("\n"), {
             results: [],
+            ...windowPayload,
             pagination: {
               total: 0,
               offset,
@@ -187,49 +422,148 @@ server.registerTool(
           });
         }
 
-        const lines = rows.map((row, index) => {
-          const score = Number(row.rank ?? 0).toFixed(3);
-          return `${offset + index + 1}. [${score}] (${row.type}) #${row.id} ${truncateContent(row.content, 500)}`;
+        // Correction ordering within this page (text mode pages in SQL).
+        const sourceOf = (row: Record<string, unknown>) => ({
+          sourceType: row.source_type,
+          metadata: row.metadata,
         });
+        const ordered = orderByCorrections(
+          rows,
+          query,
+          rows.length,
+          sourceOf,
+          await entityIdsFor(rows.map((row) => String(row.id))),
+        );
 
-        return toolSuccess(lines.join("\n"), {
-          results: rows,
-          pagination: {
-            total: totalCount,
-            offset,
-            limit,
-            has_more: offset + rows.length < totalCount,
+        return searchResult(
+          ordered.rows,
+          sourceOf,
+          (row, index) =>
+            `${offset + index + 1}. [${Number(row.rank ?? 0).toFixed(3)}] (${row.type}) #${row.id}${correctedLabel(row)}`,
+          {
+            search: "text",
+            ...windowPayload,
+            pagination: {
+              total: totalCount,
+              offset,
+              limit,
+              has_more: offset + rows.length < totalCount,
+            },
           },
-        });
+          windowHeader,
+        );
       }
 
-      // Semantic search (default)
-      //
-      // NOTE: `match_thoughts` returns the top-N by similarity and then we
-      // date-filter client-side. When the RPC supports date/tier filters in
-      // its `filter` JSONB payload they'll be honored pre-cutoff and the
-      // behavior is server-side correct; when it doesn't, we rely on an
-      // over-fetch slack to avoid silently returning zero results on active
-      // brains with old date windows. See `known limitations` in the README.
-      const dateFilterActive = !!(startDate || endDate);
-      // Forward filters into the RPC payload — ignored by older RPC versions
-      // but used by versions that support them, at which point the
-      // post-filter becomes a no-op.
+      // Semantic search (default). Candidates are over-fetched so the date,
+      // restricted and correction steps have headroom; correction ordering
+      // runs over every candidate, then the first `limit` are returned.
+      const dateFilterActive = !!(startDate || endDate || window);
+
+      // The embedding: a failure (or no key) still lets fused search run
+      // its text arm, so the search does not fail outright.
+      let queryEmbedding: number[] | null = null;
+      let embeddingError: string | null = null;
+      try {
+        queryEmbedding = await embedText(query);
+      } catch (error) {
+        embeddingError = String(error);
+      }
+
+      // ── Fused search (schemas/hybrid-search), when installed ──
+      if (Date.now() >= hybridMissingUntil) {
+        const fetchCount = Math.min(Math.max(limit * 3, limit + 20), 100);
+        const filters: Record<string, unknown> = {
+          ...(metadataFilter as Record<string, unknown>),
+          min_similarity: minSimilarity,
+        };
+        if (startDate) filters.start_date = startDate;
+        if (endDate) filters.end_date = endDate;
+        if (window) Object.assign(filters, windowFilter(window));
+
+        const { data, error } = await supabase.rpc(HYBRID_RPC, {
+          query_text: query,
+          query_embedding: queryEmbedding,
+          match_count: fetchCount,
+          filters,
+        });
+
+        if (error && isMissingFunction(error)) {
+          // Not installed: remember for a while and use the vector path.
+          hybridMissingUntil = Date.now() + HYBRID_MISSING_TTL_MS;
+        } else if (error) {
+          // Installed but failing: surface it. Falling back would hide a
+          // broken install behind different (vector-only) results.
+          throw new Error(`${HYBRID_RPC} failed: ${error.message}`);
+        } else {
+          hybridMissingUntil = 0;
+          // The RPC returns source_type and sensitivity_tier, and already
+          // drops restricted rows; the check is kept here as well.
+          const rows = ((data ?? []) as unknown as Record<string, unknown>[])
+            .filter((row) => !isRestricted(row.sensitivity_tier, row.metadata))
+            .filter((row) => inWindow(row.created_at, window));
+          const textOnly = queryEmbedding === null;
+          const header = [
+            ...windowHeader,
+            ...(textOnly
+              ? [
+                "(Embedding unavailable; fused search ran its full-text arm only.)",
+              ]
+              : []),
+          ];
+          const extra = {
+            search: "hybrid",
+            ...(textOnly && { text_only: true }),
+            ...windowPayload,
+          };
+          if (rows.length === 0) {
+            return toolSuccess([...header, "No matches found."].join("\n"), {
+              results: [],
+              ...extra,
+            });
+          }
+          const sourceOf = (row: Record<string, unknown>) => ({
+            sourceType: row.source_type,
+            metadata: row.metadata,
+          });
+          const ordered = orderByCorrections(
+            rows,
+            query,
+            limit,
+            sourceOf,
+            await entityIdsFor(rows.map((row) => String(row.id))),
+          );
+          const rank = (value: unknown) => (value == null ? "-" : String(value));
+          return searchResult(
+            ordered.rows,
+            sourceOf,
+            (row, index) =>
+              `${index + 1}. [fused ${Number(row.fused_score ?? 0).toFixed(4)} | vector #${rank(row.vector_rank)} | text #${rank(row.text_rank)}] (${row.type ?? "unknown"}) #${row.id}${correctedLabel(row)}`,
+            extra,
+            header,
+          );
+        }
+      }
+
+      // ── Vector fallback (match_thoughts) ──
+      if (queryEmbedding === null) {
+        throw new Error(
+          `embedding failed and fused search is not installed: ${embeddingError}`,
+        );
+      }
+      // match_thoughts treats `filter` as a metadata containment test
+      // (`metadata @> filter`) in every OB1 schema, so only the caller's
+      // metadata filter goes in. The restricted and date filters run below,
+      // on the looked-up columns.
       const semanticFilter: Record<string, unknown> = {
         ...(metadataFilter as Record<string, unknown>),
-        exclude_restricted: true,
       };
-      if (startDate) semanticFilter.start_date = startDate;
-      if (endDate) semanticFilter.end_date = endDate;
 
-      // Over-fetch when date filter is active so client-side post-filter
-      // has headroom. 3x the requested limit is a reasonable compromise
-      // between cost and correctness for dense recent brains.
+      // Over-fetch when a date filter is active so the client-side filter
+      // has headroom.
       const fetchCount = dateFilterActive
         ? Math.min(Math.max(limit * 3, 50), 500)
         : Math.min(limit + 20, 200);
 
-      const queryEmbedding = await embedText(query);
       const { data, error } = await supabase.rpc("match_thoughts", {
         query_embedding: queryEmbedding,
         match_count: fetchCount,
@@ -241,24 +575,59 @@ server.registerTool(
         throw new Error(`match_thoughts failed: ${error.message}`);
       }
 
-      const allRows = (data ?? []) as ThoughtRow[];
-      const rows = allRows
-        .filter((row) => row.sensitivity_tier !== "restricted")
+      const datedRows = ((data ?? []) as ThoughtRow[])
         .filter((row) => !startDate || row.created_at >= startDate)
         .filter((row) => !endDate || row.created_at <= endDate)
-        .slice(0, limit);
+        .filter((row) => inWindow(row.created_at, window));
 
-      if (rows.length === 0) {
-        return toolSuccess("No matches found.", { results: [] });
+      // match_thoughts returns neither sensitivity_tier nor source_type:
+      // read both by id, drop restricted rows (column or metadata copy),
+      // and refuse the read if the lookup fails.
+      const sources = await lookupSources(datedRows.map((row) => row.id));
+      if (!sources) {
+        throw new Error(
+          "could not check sensitivity for the semantic results; nothing returned",
+        );
+      }
+      const kept = dropRestricted(
+        datedRows as unknown as Record<string, unknown>[],
+        sources,
+      );
+      const extra = { search: "semantic", ...windowPayload };
+
+      if (kept.length === 0) {
+        return toolSuccess([...windowHeader, "No matches found."].join("\n"), {
+          results: [],
+          ...extra,
+        });
       }
 
-      const lines = rows.map((row, index) => {
-        const score = Number(row.similarity ?? 0).toFixed(3);
-        const type = asString(row.metadata?.type, row.type ?? "unknown");
-        return `${index + 1}. [${score}] (${type}) #${row.id} ${truncateContent(row.content, 500)}`;
-      });
+      const sourceOf = (row: Record<string, unknown>) => {
+        const found = sources.get(String(row.id));
+        return {
+          sourceType: found?.source_type,
+          metadata: found ? found.metadata : row.metadata,
+        };
+      };
+      const ordered = orderByCorrections(
+        kept,
+        query,
+        limit,
+        sourceOf,
+        await entityIdsFor(kept.map((row) => String(row.id))),
+      );
 
-      return toolSuccess(lines.join("\n"), { results: rows });
+      return searchResult(
+        ordered.rows,
+        sourceOf,
+        (row, index) => {
+          const metadata = isRecord(row.metadata) ? row.metadata : {};
+          const type = asString(metadata.type, asString(row.type, "unknown"));
+          return `${index + 1}. [${Number(row.similarity ?? 0).toFixed(3)}] (${type}) #${row.id}${correctedLabel(row)}`;
+        },
+        extra,
+        windowHeader,
+      );
     } catch (error) {
       console.error("brain_search_thoughts failed", error);
       return toolFailure(String(error));
@@ -287,6 +656,12 @@ server.registerTool(
         .string()
         .optional()
         .describe("Filter by source type (e.g. chatgpt_import, mcp)"),
+      when: z
+        .string()
+        .optional()
+        .describe(
+          "Time phrase for created_at, e.g. \"last week\" or \"in September\". Needs the BRAIN_TIMEZONE setting. Do not combine with start_date/end_date.",
+        ),
       start_date: z
         .string()
         .optional()
@@ -317,6 +692,9 @@ server.registerTool(
       const endDate = raw.end_date
         ? asString(raw.end_date, "").trim()
         : null;
+      const resolved = resolveWhen(raw.when, !!(startDate || endDate));
+      if (!resolved.ok) return toolFailure(resolved.message);
+      const window = resolved.value;
       const sort = asString(raw.sort, "created_at");
       const order = asString(raw.order, "desc");
 
@@ -324,11 +702,18 @@ server.registerTool(
       let countQuery = supabase
         .from("thoughts")
         .select("id", { count: "exact", head: true })
-        .neq("sensitivity_tier", "restricted");
+        .neq("sensitivity_tier", "restricted")
+        .or(METADATA_NOT_RESTRICTED);
       if (type) countQuery = countQuery.eq("type", type);
       if (sourceType) countQuery = countQuery.eq("source_type", sourceType);
       if (startDate) countQuery = countQuery.gte("created_at", startDate);
       if (endDate) countQuery = countQuery.lte("created_at", endDate);
+      if (window?.startInstant) {
+        countQuery = countQuery.gte("created_at", window.startInstant);
+      }
+      if (window?.endInstant) {
+        countQuery = countQuery.lt("created_at", window.endInstant);
+      }
 
       // Data query
       let dataQuery = supabase
@@ -337,6 +722,7 @@ server.registerTool(
           "id, content, type, source_type, importance, quality_score, sensitivity_tier, metadata, created_at, updated_at",
         )
         .neq("sensitivity_tier", "restricted")
+        .or(METADATA_NOT_RESTRICTED)
         .order(sort, { ascending: order === "asc" })
         .range(offset, offset + limit - 1);
 
@@ -344,6 +730,12 @@ server.registerTool(
       if (sourceType) dataQuery = dataQuery.eq("source_type", sourceType);
       if (startDate) dataQuery = dataQuery.gte("created_at", startDate);
       if (endDate) dataQuery = dataQuery.lte("created_at", endDate);
+      if (window?.startInstant) {
+        dataQuery = dataQuery.gte("created_at", window.startInstant);
+      }
+      if (window?.endInstant) {
+        dataQuery = dataQuery.lt("created_at", window.endInstant);
+      }
 
       const [countRes, dataRes] = await Promise.all([countQuery, dataQuery]);
 
@@ -357,18 +749,26 @@ server.registerTool(
       const total = countRes.count ?? 0;
       const hasMore = offset + rows.length < total;
 
-      const text =
-        rows.length === 0
-          ? "No thoughts found matching filters."
-          : rows
-              .map(
-                (row, i) =>
-                  `${offset + i + 1}. (${row.type}) #${row.id} ${truncateContent(row.content, 500)}`,
-              )
-              .join("\n");
+      const fenced = fenceContentRows(
+        rows as unknown as Record<string, unknown>[],
+        (row) => ({ sourceType: row.source_type, metadata: row.metadata }),
+        (row, i) => `${offset + i + 1}. (${row.type}) #${row.id}`,
+        500,
+      );
+      const text = withNote(
+        [
+          ...(window ? [`When: ${window.description}`] : []),
+          rows.length === 0
+            ? "No thoughts found matching filters."
+            : fenced.lines.join("\n"),
+        ].join("\n"),
+        fenced.withheld,
+      );
 
       return toolSuccess(text, {
-        results: rows,
+        results: fenced.rows,
+        ...(window && { when: window.range }),
+        ...(fenced.withheld > 0 && { withheld: fenced.withheld }),
         pagination: { total, offset, limit, has_more: hasMore },
       });
     } catch (error) {
@@ -387,20 +787,18 @@ server.registerTool(
     description:
       "Fetch a thought by ID with its full metadata and provenance.",
     inputSchema: z.object({
-      id: z.number().int().min(1).describe("Thought ID"),
+      id: z
+        .string()
+        .regex(UUID_PATTERN, "id must be a UUID")
+        .describe("Thought ID (UUID)"),
     }),
   },
   async (params) => {
     try {
-      const id = asInteger(
-        (params as Record<string, unknown>).id,
-        0,
-        1,
-        Number.MAX_SAFE_INTEGER,
-      );
+      const id = asUuid((params as Record<string, unknown>).id);
 
       if (!id) {
-        return toolFailure("id is required");
+        return toolFailure("id is required and must be a UUID");
       }
 
       const { data, error } = await supabase
@@ -417,20 +815,33 @@ server.registerTool(
 
       const row = data as ThoughtRow;
 
-      if (row.sensitivity_tier === "restricted") {
+      if (isRestricted(row.sensitivity_tier, row.metadata)) {
         return toolFailure("This thought is restricted.");
       }
 
+      const fence = rowFence({
+        id: row.id,
+        sourceType: row.source_type,
+        metadata: row.metadata,
+      });
+      if (!fence) {
+        return toolFailure(
+          `Thought #${id} withheld: no usable id to mark its quoted text.`,
+        );
+      }
+      const content = fence.text(asString(row.content, ""));
+      const metadata = fence.leaves(row.metadata);
+
       const lines = [
         `(${row.type}) #${row.id}`,
-        row.content,
+        content,
         `Importance: ${row.importance} | Quality: ${row.quality_score} | Sensitivity: ${row.sensitivity_tier}`,
         `Source: ${row.source_type || "unknown"} | Created: ${row.created_at}`,
       ];
 
       // Show provenance from metadata if available
-      const sources = row.metadata?.sources_seen;
-      const agents = row.metadata?.agents_seen;
+      const sources = metadata?.sources_seen;
+      const agents = metadata?.agents_seen;
       if (Array.isArray(sources) && sources.length > 0) {
         lines.push(`Sources seen: ${sources.join(", ")}`);
       }
@@ -438,7 +849,9 @@ server.registerTool(
         lines.push(`Agents seen: ${agents.join(", ")}`);
       }
 
-      return toolSuccess(lines.join("\n"), { thought: row });
+      return toolSuccess(lines.join("\n"), {
+        thought: { ...row, content, metadata },
+      });
     } catch (error) {
       console.error("get_thought failed", error);
       return toolFailure(String(error));
@@ -455,7 +868,10 @@ server.registerTool(
     description:
       "Update the content of an existing thought. Re-generates embedding and metadata.",
     inputSchema: z.object({
-      id: z.number().int().min(1).describe("Thought ID to update"),
+      id: z
+        .string()
+        .regex(UUID_PATTERN, "id must be a UUID")
+        .describe("Thought ID (UUID) to update"),
       content: z
         .string()
         .min(1)
@@ -464,19 +880,15 @@ server.registerTool(
   },
   async (params) => {
     try {
-      const id = asInteger(
-        (params as Record<string, unknown>).id,
-        0,
-        1,
-        Number.MAX_SAFE_INTEGER,
-      );
-      const content = asString(
-        (params as Record<string, unknown>).content,
-        "",
+      const id = asUuid((params as Record<string, unknown>).id);
+      // Strip a quote fence echoed back from a read before anything else
+      // reads the content, so the stored text is the original.
+      const content = stripEchoedFence(
+        asString((params as Record<string, unknown>).content, ""),
       ).trim();
 
       if (!id) {
-        return toolFailure("id is required");
+        return toolFailure("id is required and must be a UUID");
       }
       if (!content) {
         return toolFailure("content is required");
@@ -492,7 +904,7 @@ server.registerTool(
         return toolFailure(`Thought #${id} not found`);
       }
 
-      if (existing.sensitivity_tier === "restricted") {
+      if (isRestricted(existing.sensitivity_tier, existing.metadata)) {
         return toolFailure("Cannot update restricted thought");
       }
 
@@ -507,16 +919,7 @@ server.registerTool(
       // restricted updates before paying for embedding + classification.
       const sensitivity = detectSensitivity(content);
       if (sensitivity.tier === "restricted") {
-        const reasons =
-          sensitivity.reasons.length > 0
-            ? ` Reasons: ${sensitivity.reasons.join(", ")}.`
-            : "";
-        return toolFailure(
-          "Updated content contains restricted patterns (SSN, credit card, " +
-            "API key, etc). Restricted content is local-only and cannot be " +
-            "stored in cloud MCP." +
-            reasons,
-        );
+        return toolFailure(restrictedRefusal("Updated content", sensitivity.reasons));
       }
 
       const [embedding, extracted] = await Promise.all([
@@ -615,7 +1018,9 @@ server.registerTool(
   async (params) => {
     try {
       const raw = params as Record<string, unknown>;
-      const content = asString(raw.content, "").trim();
+      // Strip a quote fence echoed back from a read before anything else
+      // reads the content, so the stored text is the original.
+      const content = stripEchoedFence(asString(raw.content, "")).trim();
       const source = asString(raw.source, "mcp").trim() || "mcp";
       const extraMetadata = isRecord(raw.metadata) ? raw.metadata : {};
 
@@ -626,9 +1031,7 @@ server.registerTool(
       // Pre-flight sensitivity check — restricted content blocked from cloud
       const sensitivity = detectSensitivity(content);
       if (sensitivity.tier === "restricted") {
-        return toolFailure(
-          "Restricted thoughts are local-only and cannot be captured through cloud MCP.",
-        );
+        return toolFailure(restrictedRefusal("Content", sensitivity.reasons));
       }
 
       // Fingerprint-first dedup: if the exact content was already captured,
@@ -646,6 +1049,16 @@ server.registerTool(
           .maybeSingle();
 
         if (!existingError && existing) {
+          // The duplicate may be another source's thought: fence its
+          // metadata like any read (a withheld row returns no metadata).
+          // A restricted duplicate returns no metadata at all.
+          const fence = isRestricted(existing.sensitivity_tier, existing.metadata)
+            ? null
+            : rowFence({
+              id: existing.id,
+              sourceType: existing.source_type,
+              metadata: existing.metadata,
+            });
           return toolSuccess(
             `Duplicate of thought #${existing.id} (${existing.type}). No new capture.`,
             {
@@ -654,7 +1067,7 @@ server.registerTool(
               content_fingerprint: existing.content_fingerprint,
               type: existing.type,
               sensitivity_tier: existing.sensitivity_tier,
-              metadata: existing.metadata,
+              metadata: fence ? fence.leaves(existing.metadata) : null,
             },
           );
         }
@@ -688,16 +1101,23 @@ server.registerTool(
       }
 
       const result = data as UpsertThoughtResult | null;
-      if (!result?.thought_id) {
+      const thoughtId = result?.thought_id ?? result?.id;
+      if (!result || !thoughtId) {
         throw new Error("upsert_thought returned no result");
       }
+      // `action` from older copies; otherwise matched_via is "inserted"
+      // (or absent) for a new row and names the match for a merge.
+      const action = result.action ??
+        (!result.matched_via || result.matched_via === "inserted"
+          ? "inserted"
+          : "updated");
 
       return toolSuccess(
-        `${result.action === "inserted" ? "Captured new" : "Updated"} thought #${result.thought_id} as ${prepared.type}.`,
+        `${action === "inserted" ? "Captured new" : "Updated"} thought #${thoughtId} as ${prepared.type}.`,
         {
-          thought_id: result.thought_id,
-          action: result.action,
-          content_fingerprint: result.content_fingerprint,
+          thought_id: thoughtId,
+          action,
+          content_fingerprint: result.content_fingerprint ?? result.fingerprint,
           type: prepared.type,
           sensitivity_tier: prepared.sensitivity_tier,
           metadata: prepared.metadata,
@@ -788,6 +1208,12 @@ server.registerTool(
       query: z.string().min(2).describe("Search query"),
       limit: z.number().int().min(1).max(50).default(8).optional(),
       offset: z.number().int().min(0).default(0).optional(),
+      when: z
+        .string()
+        .optional()
+        .describe(
+          "Time phrase for created_at, e.g. \"last week\" or \"yesterday\". Needs the BRAIN_TIMEZONE setting.",
+        ),
     }),
   },
   async (params) => {
@@ -801,10 +1227,17 @@ server.registerTool(
         return toolFailure("query must be at least 2 characters");
       }
 
+      const resolved = resolveWhen(raw.when, false);
+      if (!resolved.ok) return toolFailure(resolved.message);
+      const window = resolved.value;
+
       const { data, error } = await supabase.rpc("search_thoughts_text", {
         p_query: query,
         p_limit: limit,
-        p_filter: { exclude_restricted: true },
+        p_filter: {
+          exclude_restricted: true,
+          ...(window ? windowFilter(window) : {}),
+        },
         p_offset: offset,
       });
 
@@ -812,18 +1245,33 @@ server.registerTool(
         throw new Error(`search_thoughts_text failed: ${error.message}`);
       }
 
-      const rows = (data ?? []) as ThoughtRow[];
+      const rows = ((data ?? []) as ThoughtRow[])
+        .filter((row) => inWindow(row.created_at, window));
+      const header = window ? [`When: ${window.description}`] : [];
 
       if (rows.length === 0) {
-        return toolSuccess("No matches found.", { results: [] });
+        return toolSuccess([...header, "No matches found."].join("\n"), {
+          results: [],
+          ...(window && { when: window.range }),
+        });
       }
 
-      const lines = rows.map((row, index) => {
-        const score = Number(row.rank ?? 0).toFixed(3);
-        return `${offset + index + 1}. [${score}] (${row.type}) #${row.id} ${truncateContent(row.content, 500)}`;
-      });
+      const fenced = fenceContentRows(
+        rows as unknown as Record<string, unknown>[],
+        (row) => ({ sourceType: row.source_type, metadata: row.metadata }),
+        (row, index) =>
+          `${offset + index + 1}. [${Number(row.rank ?? 0).toFixed(3)}] (${row.type}) #${row.id}`,
+        500,
+      );
 
-      return toolSuccess(lines.join("\n"), { results: rows });
+      return toolSuccess(
+        withNote([...header, ...fenced.lines].join("\n"), fenced.withheld),
+        {
+          results: fenced.rows,
+          ...(fenced.withheld > 0 && { withheld: fenced.withheld }),
+          ...(window && { when: window.range }),
+        },
+      );
     } catch (error) {
       console.error("search_thoughts_text failed", error);
       return toolFailure(String(error));
@@ -915,26 +1363,20 @@ server.registerTool(
       "Find thoughts related to a given thought via the knowledge graph connections.",
     inputSchema: z.object({
       thought_id: z
-        .number()
-        .int()
-        .min(1)
-        .describe("Thought ID to find connections for"),
+        .string()
+        .regex(UUID_PATTERN, "thought_id must be a UUID")
+        .describe("Thought ID (UUID) to find connections for"),
       limit: z.number().int().min(1).max(20).default(10).optional(),
     }),
   },
   async (params) => {
     try {
       const raw = params as Record<string, unknown>;
-      const thoughtId = asInteger(
-        raw.thought_id,
-        0,
-        1,
-        Number.MAX_SAFE_INTEGER,
-      );
+      const thoughtId = asUuid(raw.thought_id);
       const limit = asInteger(raw.limit, 10, 1, 20);
 
       if (!thoughtId) {
-        return toolFailure("thought_id is required");
+        return toolFailure("thought_id is required and must be a UUID");
       }
 
       const { data, error } = await supabase.rpc(
@@ -971,17 +1413,99 @@ server.registerTool(
         );
       }
 
-      const lines = rows.map(
-        (row, index) =>
-          `${index + 1}. #${row.id} (${row.type}) ${truncateContent(asString(row.content, ""), 300)}`,
-      );
+      // get_thought_connections returns neither source_type nor metadata:
+      // read them by id. The RPC drops rows whose column is restricted;
+      // the lookup also drops a restricted metadata copy, and a failed
+      // lookup refuses the read. preview, content and the shared
+      // topic/people strings are this row's text, so they share its fence.
+      const sources = await lookupSources(rows.map((row) => row.id));
+      if (!sources) {
+        throw new Error(
+          "could not check sensitivity for the related thoughts; nothing returned",
+        );
+      }
+      const kept: Record<string, unknown>[] = [];
+      const lines: string[] = [];
+      let withheld = 0;
+      for (const row of dropRestricted(rows, sources)) {
+        const found = sources.get(String(row.id));
+        const fence = rowFence({
+          id: row.id,
+          sourceType: found?.source_type,
+          metadata: found?.metadata,
+        });
+        if (!fence) {
+          withheld += 1;
+          continue;
+        }
+        const out: Record<string, unknown> = { ...row };
+        for (const key of ["preview", "content"]) {
+          if (typeof row[key] === "string") out[key] = fence.text(row[key] as string);
+        }
+        for (const key of ["shared_topics", "shared_people"]) {
+          if (key in row) out[key] = fence.leaves(row[key]);
+        }
+        lines.push(
+          previewLine(
+            `${kept.length + 1}. #${row.id} (${row.type})`,
+            fence.text(truncateContent(asString(row.preview ?? row.content, ""), 300)),
+            fence.fenced,
+          ),
+        );
+        kept.push(out);
+      }
 
       return toolSuccess(
-        `Found ${rows.length} related thought(s) for #${thoughtId}:\n${lines.join("\n")}`,
-        { results: rows, thought_id: thoughtId },
+        withNote(
+          `Found ${kept.length} related thought(s) for #${thoughtId}:\n${lines.join("\n")}`,
+          withheld,
+        ),
+        {
+          results: kept,
+          thought_id: thoughtId,
+          ...(withheld > 0 && { withheld }),
+        },
       );
     } catch (error) {
       console.error("related_thoughts failed", error);
+      return toolFailure(String(error));
+    }
+  },
+);
+
+// ── resolve_time_phrase ─────────────────────────────────────────────────
+
+server.registerTool(
+  "resolve_time_phrase",
+  {
+    title: "Resolve Time Phrase",
+    description:
+      "Resolve a time phrase such as \"last week\", \"yesterday\" or \"since March 3\" to the exact date range the search tools' `when` argument would use, in the BRAIN_TIMEZONE zone. Reads nothing from the brain.",
+    inputSchema: z.object({
+      phrase: z.string().min(1).describe("The time phrase to resolve"),
+    }),
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  (params) => {
+    try {
+      const phrase = asString((params as Record<string, unknown>).phrase, "").trim();
+      const resolved = resolvePhraseNow(phrase);
+      if (!resolved.ok) return toolFailure(resolved.message);
+      const range = resolved.value;
+      return toolSuccess(
+        [
+          range.description,
+          `Start (inclusive): ${range.startInstant ?? "open"}`,
+          `End (exclusive): ${range.endInstant ?? "open"}`,
+        ].join("\n"),
+        { phrase, range },
+      );
+    } catch (error) {
+      console.error("resolve_time_phrase failed", error);
       return toolFailure(String(error));
     }
   },
@@ -1179,14 +1703,18 @@ server.registerTool(
         }
       }
 
+      // Entity names, aliases and metadata are extracted from thoughts of
+      // any source, so they come back fenced under entity:<id>.
       const results = entities.map((e: Record<string, unknown>) => ({
-        ...e,
+        ...entityLeaves(e, e.id),
         thought_count: countMap.get(e.id as number) ?? 0,
       }));
 
-      const lines = results.map(
-        (e: Record<string, unknown>) =>
-          `#${e.id} [${e.entity_type}] ${e.canonical_name} (${e.thought_count} thoughts, last seen ${e.last_seen_at})`,
+      const fenceOn = quoteFenceOn();
+      const lines = results.map((e: Record<string, unknown>) =>
+        fenceOn
+          ? `#${e.id} [${e.entity_type}] (${e.thought_count} thoughts, last seen ${e.last_seen_at})\n${e.canonical_name}`
+          : `#${e.id} [${e.entity_type}] ${e.canonical_name} (${e.thought_count} thoughts, last seen ${e.last_seen_at})`,
       );
 
       return toolSuccess(
@@ -1264,38 +1792,52 @@ server.registerTool(
       }
 
       let thoughts: Record<string, unknown>[] = [];
+      let withheld = 0;
       if (thoughtLinks && thoughtLinks.length > 0) {
         const thoughtIds = (
           thoughtLinks as Record<string, unknown>[]
-        ).map((tl) => tl.thought_id as number);
+        ).map((tl) => tl.thought_id as string);
         const { data: thoughtRows, error: tError } = await supabase
           .from("thoughts")
-          .select("id, content, type, created_at, sensitivity_tier")
+          .select(
+            "id, content, type, source_type, metadata, created_at, sensitivity_tier",
+          )
           .in("id", thoughtIds)
           .neq("sensitivity_tier", "restricted")
+          .or(METADATA_NOT_RESTRICTED)
           .order("created_at", { ascending: false })
           .limit(20);
 
         if (tError) {
           console.error("thoughts fetch failed", tError);
         } else if (thoughtRows) {
-          const roleMap = new Map<number, string>();
+          const roleMap = new Map<string, string>();
           for (const tl of thoughtLinks as Record<string, unknown>[]) {
             roleMap.set(
-              tl.thought_id as number,
+              tl.thought_id as string,
               tl.mention_role as string,
             );
           }
-          thoughts = (thoughtRows as Record<string, unknown>[]).map(
-            (t) => ({
+          for (const t of thoughtRows as Record<string, unknown>[]) {
+            const fence = rowFence({
               id: t.id,
-              content: truncateContent(asString(t.content, ""), 300),
+              sourceType: t.source_type,
+              metadata: t.metadata,
+            });
+            if (!fence) {
+              withheld += 1;
+              continue;
+            }
+            thoughts.push({
+              id: t.id,
+              // Cut first, then fence, so the cut never breaks the fence.
+              content: fence.text(truncateContent(asString(t.content, ""), 300)),
               type: t.type,
               created_at: t.created_at,
               mention_role:
-                roleMap.get(t.id as number) ?? "mentioned",
-            }),
-          );
+                roleMap.get(t.id as string) ?? "mentioned",
+            });
+          }
         }
       }
 
@@ -1333,7 +1875,8 @@ server.registerTool(
         if (connEntities) {
           for (const ce of connEntities as Record<string, unknown>[]) {
             nameMap.set(ce.id as number, {
-              name: ce.canonical_name as string,
+              // Another entity's name: fenced under that entity's id.
+              name: entityLeaves(ce.canonical_name as string, ce.id),
               type: ce.entity_type as string,
             });
           }
@@ -1367,12 +1910,18 @@ server.registerTool(
         })),
       ];
 
-      const entityData = entity as Record<string, unknown>;
+      // The entity's own names and metadata: fenced under entity:<id>.
+      const rawEntity = entity as Record<string, unknown>;
+      const entityData = entityLeaves(rawEntity, rawEntity.id);
+      const fenceOn = quoteFenceOn();
       const summary = [
-        `Entity #${entityData.id}: ${entityData.canonical_name} [${entityData.entity_type}]`,
+        fenceOn
+          ? `Entity #${entityData.id} [${entityData.entity_type}]:\n${entityData.canonical_name}`
+          : `Entity #${entityData.id}: ${entityData.canonical_name} [${entityData.entity_type}]`,
         `Aliases: ${JSON.stringify(entityData.aliases)}`,
         `First seen: ${entityData.first_seen_at}, Last seen: ${entityData.last_seen_at}`,
         `Connected thoughts: ${thoughts.length}`,
+        ...(withheld > 0 ? [withheldNote(withheld)] : []),
         `Edges: ${edges.length}`,
       ];
 
@@ -1389,6 +1938,7 @@ server.registerTool(
         entity: entityData,
         thoughts,
         edges,
+        ...(withheld > 0 && { withheld }),
       });
     } catch (error) {
       console.error("entity_detail failed", error);
