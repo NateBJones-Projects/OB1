@@ -1,0 +1,20 @@
+{
+  "name": "Quote Fence",
+  "description": "A dependency-free Deno/TypeScript library that fences retrieved text so a model cannot read it as instructions, failing closed unless the source is owner-direct.",
+  "category": "recipes",
+  "author": {
+    "name": "Alan Shurafa",
+    "github": "alanshurafa"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": [],
+    "tools": ["deno"]
+  },
+  "tags": ["security", "prompt-injection", "retrieval", "deno", "typescript"],
+  "difficulty": "intermediate",
+  "estimated_time": "20 minutes",
+  "created": "2026-12-14",
+  "updated": "2026-12-14"
+}
