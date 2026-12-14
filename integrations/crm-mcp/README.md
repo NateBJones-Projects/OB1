@@ -163,6 +163,8 @@ Solution: One or both CRM schemas are not applied to this project. Apply `schema
 **Issue: `crm_set_field` keeps returning `proposed` instead of applying.**
 Solution: This is by design. The target field is human-curated (`origin='manual'`), so machine writes queue a proposal rather than overwriting. Do not retry — review the proposal and accept it with `crm_resolve_proposal` (or accept it in your dashboard), after which the field updates.
 
+**Security note:** Access keys are compared in constant time (`crypto.subtle.timingSafeEqual`), and an unset or empty `MCP_ACCESS_KEY` rejects every request.
+
 ## Attribution
 
 Ported from a multi-client CRM truth-layer design so any Open Brain user can opt in to the CRM tools without touching the core server.

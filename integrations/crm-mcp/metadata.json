@@ -6,7 +6,7 @@
     "name": "Alan Shurafa",
     "github": "alanshurafa"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
     "open_brain": true,
     "services": ["Supabase", "schemas/crm-core", "schemas/crm-engagement"],
@@ -16,5 +16,5 @@
   "difficulty": "intermediate",
   "estimated_time": "20 minutes",
   "created": "2026-06-14",
-  "updated": "2026-06-14"
+  "updated": "2026-12-14"
 }

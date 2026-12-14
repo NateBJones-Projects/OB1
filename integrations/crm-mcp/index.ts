@@ -1012,6 +1012,30 @@ function unauthorizedResponse(id: string | number | null): Response {
   });
 }
 
+/**
+ * Constant-time compare for the MCP access key. Fails closed: an unset or
+ * empty configured key never matches. Uses `crypto.subtle.timingSafeEqual`
+ * where available (Deno), falling back to a manual XOR loop. Both paths
+ * short-circuit on length mismatch, which is acceptable for fixed-length keys.
+ */
+function timingSafeEqualStrings(a: string, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  if (a.length !== b.length) return false;
+  const enc = new TextEncoder();
+  const aBuf = enc.encode(a);
+  const bBuf = enc.encode(b);
+  const subtle = (crypto as unknown as {
+    subtle?: { timingSafeEqual?: (x: ArrayBufferView, y: ArrayBufferView) => boolean };
+  }).subtle;
+  if (typeof subtle?.timingSafeEqual === "function") {
+    return subtle.timingSafeEqual(aBuf, bBuf);
+  }
+  // Fallback: manual XOR loop, constant-time across equal-length inputs.
+  let diff = 0;
+  for (let i = 0; i < aBuf.length; i++) diff |= aBuf[i] ^ bBuf[i];
+  return diff === 0;
+}
+
 const app = new Hono();
 
 // CORS preflight — required for browser/Electron-based clients (Claude Desktop).
@@ -1021,7 +1045,7 @@ app.all("*", async (c) => {
   // Accept the access key via header OR URL query parameter.
   const provided =
     c.req.header("x-brain-key") || new URL(c.req.url).searchParams.get("key");
-  if (!provided || provided !== MCP_ACCESS_KEY) {
+  if (!provided || !timingSafeEqualStrings(provided, MCP_ACCESS_KEY)) {
     const bodyText = await readBodyText(c.req.raw);
     const id = extractJsonRpcId(bodyText);
     return unauthorizedResponse(id);
