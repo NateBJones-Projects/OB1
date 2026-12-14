@@ -1,0 +1,20 @@
+{
+  "name": "Hybrid Search (Vector + Full-Text, Reciprocal Rank Fusion)",
+  "description": "Adds search_thoughts_hybrid, one SQL function that runs a vector search and a full-text search over thoughts and fuses them by reciprocal rank. Restricted rows never appear, superseded rows rank lower when provenance-chains is installed, and each row reports its fused score and its rank in each arm.",
+  "category": "schemas",
+  "author": {
+    "name": "Alan Shurafa",
+    "github": "alanshurafa"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": ["Supabase"],
+    "tools": []
+  },
+  "tags": ["search", "hybrid-search", "full-text", "pgvector", "rrf", "rpc"],
+  "difficulty": "intermediate",
+  "estimated_time": "10 minutes",
+  "created": "2026-12-14",
+  "updated": "2026-12-14"
+}
