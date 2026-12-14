@@ -12,7 +12,7 @@ The tombstone stores the fingerprint (a SHA-256 hash), never the text. Tombstone
 
 - Working Open Brain setup ([guide](../../docs/01-getting-started.md)), including step 2.6 (the `content_fingerprint` column and `upsert_thought`)
 - Recommended: [Enhanced Thoughts](../enhanced-thoughts/) (its `upsert_thought` uses the same fingerprint)
-- Optional: [Mass-Delete Guard](../delete-guard/). This schema works with or without it (see Expected Outcome)
+- Optional: [Mass-Delete Guard](https://github.com/NateBJones-Projects/OB1/tree/main/schemas/delete-guard). This schema works with or without it (see Expected Outcome)
 
 ## Credential Tracker
 
