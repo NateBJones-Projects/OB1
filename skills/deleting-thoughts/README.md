@@ -42,7 +42,8 @@ toward updating or deprecating instead of deleting.
 
 The client resolves the id via search, shows the thought's content, asks for
 confirmation, and only then hard-deletes — reporting the returned receipt (prior
-content length). Outdated-but-valuable thoughts are updated or tagged
+content length, plus the tombstoned fingerprints when the connector runs with
+`DELETE_TOMBSTONES` on). Outdated-but-valuable thoughts are updated or tagged
 `superseded` instead.
 
 ## Troubleshooting
