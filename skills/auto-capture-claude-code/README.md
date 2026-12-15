@@ -64,7 +64,8 @@ Add the `SessionEnd` hook to your Claude Code settings (`.claude/settings.json` 
         "hooks": [
           {
             "type": "command",
-            "command": "node /path/to/your/scripts/session-end-capture.mjs"
+            "command": "node /path/to/your/scripts/session-end-capture.mjs",
+            "timeout": 30
           }
         ]
       }
@@ -72,6 +73,8 @@ Add the `SessionEnd` hook to your Claude Code settings (`.claude/settings.json` 
   }
 }
 ```
+
+If you previously registered this hook under `Stop`, remove that old `Stop` entry—otherwise capture will still run after every assistant turn and create duplicates.
 
 ### 4. Set Environment Variables
 

@@ -80,7 +80,8 @@ extends it — it does not replace it.
            "hooks": [
              {
                "type": "command",
-               "command": "node /path/to/session-end-capture.mjs"
+               "command": "node /path/to/session-end-capture.mjs",
+               "timeout": 30
              }
            ]
          }
@@ -88,6 +89,8 @@ extends it — it does not replace it.
      }
    }
    ```
+
+   If you previously registered this hook under `Stop`, remove that old `Stop` entry—otherwise capture will still run after every assistant turn and create duplicates.
 
 3. Set environment variables (in `.env.local` or your environment):
 
