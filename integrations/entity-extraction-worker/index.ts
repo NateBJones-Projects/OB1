@@ -75,14 +75,15 @@ const FETCH_TIMEOUT_MS = Math.max(
  * claiming rows (resource limit, platform timeout, crash) never updates them,
  * so without a reclaim they stay in 'processing' forever.
  *
- * Default 10 minutes, and values below 5 minutes are raised to 5: the platform
- * wall-clock is 150s, so a live invocation can never still hold a claim that old.
- * Set to 0 to turn the reclaim off.
+ * Off by default (0 or unset), because it changes what the worker writes. Set it
+ * to turn the reclaim on; 600000 (10 minutes) is a sensible value. Values below
+ * 5 minutes are raised to 5: the platform wall-clock is 150s, so a live
+ * invocation can never still hold a claim that old.
  */
-const _staleClaimRaw = Number.parseInt(Deno.env.get("STALE_CLAIM_MS") ?? "600000", 10);
-const STALE_CLAIM_MS = _staleClaimRaw === 0
+const _staleClaimRaw = Number.parseInt(Deno.env.get("STALE_CLAIM_MS") ?? "0", 10);
+const STALE_CLAIM_MS = Number.isNaN(_staleClaimRaw) || _staleClaimRaw <= 0
   ? 0
-  : Math.max(300000, Number.isNaN(_staleClaimRaw) ? 600000 : _staleClaimRaw);
+  : Math.max(300000, _staleClaimRaw);
 
 /** Wrap fetch with an AbortController so stuck upstreams can't exceed the timeout. */
 async function fetchWithTimeout(
