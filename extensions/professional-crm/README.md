@@ -189,6 +189,10 @@ Your agent will be able to answer questions like:
 - "Prep me for my meeting with Sarah" (aggregated briefing)
 - "Which relationships are going cold?" (stale contact detection)
 
+## Credits
+
+Original proposal by Cesar Pinto ([@pintomatic](https://github.com/pintomatic)): the `crm_` table prefix convention, full-text search, the meeting prep tool, and stale contact detection.
+
 ## Troubleshooting
 
 For common issues (connection errors, 401s, deployment problems), see [Common Troubleshooting](../../primitives/troubleshooting/).
