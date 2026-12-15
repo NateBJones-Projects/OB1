@@ -494,7 +494,7 @@ function buildServer(): McpServer {
           confirmation += ` | Actions: ${(meta.action_items as string[]).join("; ")}`;
 
         return {
-          content: [{ type: "text" as const, text: confirmation }],
+          content: [{ type: "text" as const, text: `${confirmation}\nID: ${thoughtId}` }],
         };
       } catch (err: unknown) {
         return {
