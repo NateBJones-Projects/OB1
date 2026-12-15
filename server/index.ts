@@ -254,6 +254,7 @@ function buildServer(): McpServer {
             const m = t.metadata || {};
             const parts = [
               `--- Result ${i + 1} (${(t.similarity * 100).toFixed(1)}% match) ---`,
+              `ID: ${t.id}`,
               `Captured: ${new Date(t.created_at).toLocaleDateString()}`,
               `Type: ${m.type || "unknown"}`,
             ];
@@ -307,7 +308,7 @@ function buildServer(): McpServer {
       try {
         let q = supabase
           .from("thoughts")
-          .select("content, metadata, created_at")
+          .select("id, content, metadata, created_at")
           .order("created_at", { ascending: false })
           .limit(limit);
 
@@ -335,12 +336,12 @@ function buildServer(): McpServer {
 
         const results = data.map(
           (
-            t: { content: string; metadata: Record<string, unknown>; created_at: string },
+            t: { id: string; content: string; metadata: Record<string, unknown>; created_at: string },
             i: number
           ) => {
             const m = t.metadata || {};
             const tags = Array.isArray(m.topics) ? (m.topics as string[]).join(", ") : "";
-            return `${i + 1}. [${new Date(t.created_at).toLocaleDateString()}] (${m.type || "??"}${tags ? " - " + tags : ""})\n   ${t.content}`;
+            return `${i + 1}. [${new Date(t.created_at).toLocaleDateString()}] (${m.type || "??"}${tags ? " - " + tags : ""})\n   ID: ${t.id}\n   ${t.content}`;
           }
         );
 
