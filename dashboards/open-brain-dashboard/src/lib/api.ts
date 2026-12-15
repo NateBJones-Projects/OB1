@@ -158,6 +158,10 @@ export async function getThoughts(params: {
 	return parseListResults(text);
 }
 
+// Servers that print thought ids add an "ID: <uuid>" line. Only a UUID counts, so
+// thought text that happens to start with "ID: ..." is never taken for an id.
+const ID_LINE = /^\s*ID:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$/i;
+
 function parseSearchResults(text: string): Thought[] {
 	const thoughts: Thought[] = [];
 	const blocks = text.match(/--- Result \d+[\s\S]*?(?=(\n\n--- Result \d+|\n\nSearch strategy:|$))/g) || [];
@@ -177,8 +181,8 @@ function parseSearchResults(text: string): Thought[] {
 		for (const line of lines) {
 			if (line.startsWith('--- Result ')) {
 				continue;
-			} else if (!inContent && line.startsWith('ID:')) {
-				id = line.replace('ID:', '').trim();
+			} else if (!inContent && ID_LINE.test(line)) {
+				id = line.match(ID_LINE)![1];
 			} else if (line.startsWith('Captured:')) {
 				createdAt = line.replace('Captured:', '').trim();
 			} else if (line.startsWith('Type:')) {
@@ -225,7 +229,9 @@ function parseListResults(text: string): Thought[] {
 	for (const chunk of chunks) {
 		const lines = chunk.split('\n');
 		const header = lines.shift()?.trim() || '';
-		const id = /^\s*ID: /.test(lines[0] || '') ? lines.shift()!.replace('ID:', '').trim() : '';
+		const idMatch = (lines[0] || '').match(ID_LINE);
+		if (idMatch) lines.shift();
+		const id = idMatch ? idMatch[1] : '';
 		const content = lines.join('\n').trim();
 		const match = header.match(/^\d+\.\s*\[([^\]]+)\]\s*\(([^)]+)\)$/);
 		if (!match || !content) continue;
