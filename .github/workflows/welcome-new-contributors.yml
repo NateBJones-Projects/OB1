@@ -1,8 +1,7 @@
 name: Welcome New Contributors
 
 # Issues only. The first-PR welcome lives in ob1-pr-welcome.yml, because GitHub
-# blocks `pull_request_target` on public repositories by default (enforced
-# 2026-12-02) and this workflow ended in `startup_failure` on every PR.
+# blocks `pull_request_target` on public repositories by default and this workflow ended in `startup_failure` on every PR.
 on:
   issues:
     types: [opened]

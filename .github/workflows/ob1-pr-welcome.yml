@@ -2,7 +2,7 @@ name: OB1 PR Welcome
 
 # Welcomes first-time PR authors. This used to run on `pull_request_target`
 # in welcome-new-contributors.yml, which GitHub blocks on public repositories
-# by default (enforced 2026-12-02), so it ended in `startup_failure`.
+# by default, so it ended in `startup_failure`.
 #
 # It runs from the default branch after OB1 PR Gate, with a write token, and
 # checks out nothing. It reads only API metadata (the PR author, the PR list)
