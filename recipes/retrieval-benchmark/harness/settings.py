@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from urllib.parse import urlsplit
 
 from .types import Credentials, Stop
 
@@ -42,4 +43,29 @@ def load_credentials(environ, env_file) -> Credentials:
 def validate_revision(value) -> str:
     if not isinstance(value, str) or not _REVISION.fullmatch(value):
         raise Stop("backend revision must be exactly 40 lowercase hex characters")
+    return value
+
+
+def _scheme_and_hostname(value):
+    """The URL's scheme and hostname, or (None, None) when it does not parse."""
+    try:
+        parts = urlsplit(value)
+        parts.port  # a non-numeric port raises here, not in urlsplit
+    except ValueError:
+        return None, None
+    return parts.scheme, parts.hostname
+
+
+def validate_supabase_url(value) -> str:
+    """Stop before the service-role key is sent to a URL that cannot be right.
+
+    Plain http is accepted for self-hosted stacks, which often have no TLS.
+    Supabase Cloud always has https, so http to a Cloud host is refused.
+    """
+    scheme, hostname = _scheme_and_hostname(value)
+    if scheme not in ("http", "https") or not hostname:
+        raise Stop("Supabase URL must be an http:// or https:// URL with a hostname")
+    if scheme == "http" and hostname.endswith(".supabase.co"):
+        raise Stop("Supabase URL must use https:// for a Supabase Cloud host, "
+                   "so the service-role key is not sent unencrypted")
     return value

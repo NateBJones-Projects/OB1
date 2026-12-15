@@ -276,3 +276,40 @@ def test_U151_scan_prints_one_line_per_hit_naming_only_the_path(tmp_path):
     assert code == 1
     assert cli.out.getvalue() == "credential found in: %s\n" % leak
     assert cli.err.getvalue() == ""
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [env.PROJECT_REF + ".supabase.co", "http://%s.supabase.co" % env.PROJECT_REF],
+    ids=["no-scheme", "http-to-cloud"],
+)
+@pytest.mark.parametrize("command", ["run", "cleanup", "wipe"])
+def test_U156_a_bad_supabase_url_exits_1_with_one_line_naming_it_before_any_network_call(
+    tmp_path, command, bad
+):
+    cli = Cli(tmp_path)
+    argv = {
+        "run": cli.run_args(),
+        "cleanup": ["cleanup", "--run-dir", str(cli.run_dir)],
+        "wipe": ["wipe"],
+    }[command]
+
+    code = cli.main(argv, environ=env.environ(SUPABASE_URL=bad))
+
+    assert code == 1
+    lines = cli.err.getvalue().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("SUPABASE_URL: ")
+    assert cli.transport.requests == []
+    assert not cli.run_dir.exists()
+
+
+def test_U157_scan_is_not_stopped_by_a_bad_supabase_url(tmp_path):
+    run_dir = tmp_path / "run-1"
+    run_dir.mkdir()
+    (run_dir / "notes.txt").write_text("nothing to find here\n", encoding="utf-8")
+    cli = Cli(tmp_path)
+
+    code = cli.main(["scan", "--run-dir", str(run_dir)], environ=env.environ(SUPABASE_URL="not a url"))
+
+    assert code == 0
+    assert cli.err.getvalue() == ""

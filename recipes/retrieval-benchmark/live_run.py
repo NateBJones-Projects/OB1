@@ -19,7 +19,7 @@ from harness.consumer import Consumer
 from harness.http import urllib_transport
 from harness.mcp import McpClient
 from harness.rest import RestClient
-from harness.settings import load_credentials, validate_revision
+from harness.settings import load_credentials, validate_revision, validate_supabase_url
 from harness.types import Stop
 
 FOLDER = Path(__file__).resolve().parent
@@ -95,6 +95,11 @@ def main(argv=None, *, environ=None, transport=None, read_line=None, out=None, e
         for path in hits:
             out.write("credential found in: %s\n" % path)
         return 1 if hits else 0
+    try:
+        validate_supabase_url(credentials.supabase_url)
+    except Stop as stop:
+        err.write("SUPABASE_URL: %s\n" % " ".join(stop.reason.split()))
+        return 1
     if args.command in ("cleanup", "wipe"):
         rest = RestClient(credentials.supabase_url, credentials.service_role_key, transport, 60.0)
         try:

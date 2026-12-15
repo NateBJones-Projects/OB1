@@ -72,3 +72,43 @@ def test_U67_revision_of_39_or_41_characters_is_rejected(bad):
 def test_U68_revision_with_uppercase_hex_is_rejected():
     with pytest.raises(Stop):
         settings.validate_revision(env.REVISION.replace("abcdef", "ABCDEF"))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [env.SUPABASE_URL, env.SELFHOSTED_URL, "http://localhost:8000"],
+    ids=["cloud-https", "selfhosted-http-lan", "selfhosted-http-localhost"],
+)
+def test_U153_a_supabase_url_with_an_http_scheme_and_a_hostname_is_accepted_unchanged(url):
+    assert settings.validate_supabase_url(url) == url
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        env.PROJECT_REF + ".supabase.co",
+        "https://:8000",
+        "https:///rest/v1",
+        "ftp://brain.test",
+        "http://[::1",
+        "http://localhost:80a0",
+    ],
+    ids=["no-scheme", "no-hostname", "empty-hostname", "not-http", "broken-ipv6", "non-numeric-port"],
+)
+def test_U154_a_supabase_url_without_an_http_scheme_or_a_hostname_is_rejected_in_one_line(bad):
+    with pytest.raises(Stop) as excinfo:
+        settings.validate_supabase_url(bad)
+    message = str(excinfo.value)
+    assert bad not in message
+    assert "\n" not in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://%s.supabase.co" % env.PROJECT_REF, "HTTP://%s.SUPABASE.CO" % env.PROJECT_REF.upper()],
+    ids=["lowercase", "uppercase"],
+)
+def test_U155_plain_http_to_a_supabase_cloud_host_is_rejected_naming_https(url):
+    with pytest.raises(Stop) as excinfo:
+        settings.validate_supabase_url(url)
+    assert "https://" in str(excinfo.value)
