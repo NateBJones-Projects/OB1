@@ -76,7 +76,12 @@ function buildAiProviderConfig(): AiProvider {
   };
 }
 
-const aiProvider = buildAiProviderConfig();
+let cachedAiProvider: AiProvider | undefined;
+// Resolved on first use, so a missing key fails the AI-backed tools (as on main)
+// instead of throwing at module load and taking down every tool at boot.
+function getAiProvider(): AiProvider {
+  return (cachedAiProvider ??= buildAiProviderConfig());
+}
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
 type ThoughtMatch = {
@@ -109,6 +114,7 @@ function thoughtUrl(id: string): string {
 }
 
 async function getEmbedding(text: string): Promise<number[]> {
+  const aiProvider = getAiProvider();
   const r = await fetch(`${aiProvider.baseUrl}/embeddings`, {
     method: "POST",
     headers: {
@@ -129,6 +135,7 @@ async function getEmbedding(text: string): Promise<number[]> {
 }
 
 async function extractMetadata(text: string): Promise<Record<string, unknown>> {
+  const aiProvider = getAiProvider();
   const r = await fetch(`${aiProvider.baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
