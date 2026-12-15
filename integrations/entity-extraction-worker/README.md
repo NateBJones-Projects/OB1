@@ -59,6 +59,9 @@ Optional safety knobs:
 supabase secrets set \
   ENTITY_EXTRACTION_MAX_CALLS="10000" \
   FETCH_TIMEOUT_MS="60000"
+
+# Optional, off unless set: turns on the stale-claim reclaim described below
+supabase secrets set STALE_CLAIM_MS="600000"
 ```
 
 - `ENTITY_EXTRACTION_MAX_CALLS` — cap on LLM extraction calls per container
@@ -69,6 +72,12 @@ supabase secrets set \
 - `FETCH_TIMEOUT_MS` — hard timeout on every LLM fetch (default `60000`).
   Protects against stalled upstreams consuming the 150s Edge Function
   wall-clock.
+- `STALE_CLAIM_MS` — age at which a row still in `processing` is treated as
+  abandoned by a crashed invocation and returned to `pending` at the start of
+  the next claim (each abandoned claim counts as an attempt, and the row is
+  marked `failed` once it reaches the attempt limit of 5) (off by default; `600000`, 10 minutes, is a sensible value; values below `300000` are
+  raised to 5 minutes so a live 150s invocation can never be reclaimed). Only rows whose `started_at` is older than
+  this are touched.
 
 ### 3. Backfill the Extraction Queue
 
@@ -186,11 +195,11 @@ After completing setup and running the worker, you should be able to:
 Set at least one of `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` as a Supabase secret.
 
 **Queue items stuck in "processing"**
-If the worker crashes mid-batch, items remain in "processing" status. Reset them:
+If an invocation dies after claiming rows (for example a `WORKER_RESOURCE_LIMIT` response), those rows stay in `processing`. The worker can recover them on its own when `STALE_CLAIM_MS` is set (it is off by default): at the start of every claim it returns rows whose `started_at` is older than `STALE_CLAIM_MS` to `pending`. Each abandoned claim counts as an attempt, and a row that reaches the attempt limit (5) is marked `failed` with a `last_error`, so a row that crashes the worker every time cannot loop forever. Recent claims are never touched, so a run that is still working is safe. To reset immediately, run:
 
 ```sql
 UPDATE entity_extraction_queue
-SET status = 'pending', started_at = NULL
+SET status = 'pending', started_at = NULL, worker_version = NULL
 WHERE status = 'processing'
   AND started_at < now() - interval '10 minutes';
 ```

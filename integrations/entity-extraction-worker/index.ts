@@ -69,6 +69,22 @@ const FETCH_TIMEOUT_MS = Math.max(
   Number.parseInt(Deno.env.get("FETCH_TIMEOUT_MS") ?? "60000", 10) || 60000,
 );
 
+/**
+ * How long a row may sit in 'processing' before the next invocation treats its
+ * claim as abandoned and returns it to 'pending'. An invocation that dies after
+ * claiming rows (resource limit, platform timeout, crash) never updates them,
+ * so without a reclaim they stay in 'processing' forever.
+ *
+ * Off by default (0 or unset), because it changes what the worker writes. Set it
+ * to turn the reclaim on; 600000 (10 minutes) is a sensible value. Values below
+ * 5 minutes are raised to 5: the platform wall-clock is 150s, so a live
+ * invocation can never still hold a claim that old.
+ */
+const _staleClaimRaw = Number.parseInt(Deno.env.get("STALE_CLAIM_MS") ?? "0", 10);
+const STALE_CLAIM_MS = Number.isNaN(_staleClaimRaw) || _staleClaimRaw <= 0
+  ? 0
+  : Math.max(300000, _staleClaimRaw);
+
 /** Wrap fetch with an AbortController so stuck upstreams can't exceed the timeout. */
 async function fetchWithTimeout(
   url: string,
@@ -502,8 +518,65 @@ async function peekQueueItems(limit: number): Promise<Array<{ thought_id: string
   return data;
 }
 
+/**
+ * Return rows abandoned in 'processing' (claimed longer ago than STALE_CLAIM_MS)
+ * to 'pending' so they can be claimed again, or to 'failed' once they reach MAX_ATTEMPTS. Only touches rows whose started_at
+ * is older than the cutoff; rows claimed by a live invocation are left alone.
+ */
+async function reclaimStaleClaims(): Promise<void> {
+  if (STALE_CLAIM_MS <= 0) return;
+  const cutoff = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
+  const { data: stale, error } = await supabase
+    .from("entity_extraction_queue")
+    .select("thought_id, attempt_count, started_at")
+    .eq("status", "processing")
+    .lt("started_at", cutoff);
+  if (error) {
+    console.error("Failed to look up stale queue claims:", error);
+    return;
+  }
+  if (!stale || stale.length === 0) return;
+
+  // An abandoned claim counts as an attempt, mirroring markError, so a row that
+  // kills the invocation every time ends up 'failed' instead of retrying forever.
+  // Done per row (PostgREST cannot increment in place); stale rows are few. The
+  // status and started_at guards keep a row that finished meanwhile untouched.
+  let reclaimed = 0;
+  let failed = 0;
+  for (const row of stale) {
+    const attempts = (row.attempt_count ?? 0) + 1;
+    const exhausted = attempts >= MAX_ATTEMPTS;
+    const { data: updated, error: updateError } = await supabase
+      .from("entity_extraction_queue")
+      .update({
+        status: exhausted ? "failed" : "pending",
+        attempt_count: attempts,
+        last_error: `claim abandoned (no result after ${STALE_CLAIM_MS}ms)`,
+        processed_at: exhausted ? new Date().toISOString() : null,
+        started_at: exhausted ? undefined : null,
+        worker_version: exhausted ? undefined : null,
+      })
+      .eq("thought_id", row.thought_id)
+      .eq("status", "processing")
+      .eq("started_at", row.started_at)
+      .select("thought_id");
+    if (updateError) {
+      console.error("Failed to reclaim stale queue claim:", updateError);
+      continue;
+    }
+    if (updated && updated.length > 0) {
+      if (exhausted) failed++; else reclaimed++;
+    }
+  }
+  if (reclaimed + failed > 0) {
+    console.warn(`Stale 'processing' claims older than ${STALE_CLAIM_MS}ms: ${reclaimed} returned to pending, ${failed} marked failed`);
+  }
+}
+
 /** Atomically claim pending items — returns only items this worker actually acquired. */
 async function claimQueueItems(limit: number): Promise<Array<{ thought_id: string }>> {
+  await reclaimStaleClaims();
+
   const { data: pending, error: fetchError } = await supabase
     .from("entity_extraction_queue")
     .select("thought_id")
