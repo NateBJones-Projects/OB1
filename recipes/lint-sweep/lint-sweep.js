@@ -4,7 +4,7 @@
  *
  * ESM module; see the sibling package.json for `"type": "module"`. We use a
  * `.js` extension (rather than `.mjs`) to match the OB1 Rule 6 artifact
- * whitelist in `.github/workflows/ob1-gate.yml`, which only admits
+ * whitelist in `.github/workflows/ob1-gate-v2.yml`, which only admits
  * `.sql|.ts|.js|.py`.
  *
  * Inspired by Karpathy's "lint" concept and the CRATE CLI. Scans the
