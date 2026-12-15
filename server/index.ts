@@ -386,10 +386,25 @@ function buildServer(): McpServer {
           .from("thoughts")
           .select("*", { count: "exact", head: true });
 
-        const { data } = await supabase
-          .from("thoughts")
-          .select("metadata, created_at")
-          .order("created_at", { ascending: false });
+        // PostgREST caps each response (1,000 rows by default), so page through
+        // the table. Otherwise every aggregate below describes only the newest
+        // page while "Total thoughts" covers the whole corpus. Advance by the
+        // rows actually returned so a lower max-rows setting still works.
+        const data: { metadata: Record<string, unknown> | null; created_at: string }[] = [];
+        const pageSize = 1000;
+        for (let from = 0; ; ) {
+          const { data: page, error } = await supabase
+            .from("thoughts")
+            .select("metadata, created_at")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, from + pageSize - 1);
+          if (error) throw new Error(error.message);
+          if (!page || page.length === 0) break;
+          data.push(...page);
+          from += page.length;
+          if (count !== null && data.length >= count) break;
+        }
 
         const types: Record<string, number> = {};
         const topics: Record<string, number> = {};
