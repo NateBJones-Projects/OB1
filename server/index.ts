@@ -173,11 +173,18 @@ function buildServer(): McpServer {
           .from("thoughts")
           .select("id, content, metadata, created_at, updated_at")
           .eq("id", id)
-          .single();
+          .maybeSingle();
 
         if (error) {
           return {
             content: [{ type: "text" as const, text: `Fetch error: ${error.message}` }],
+            isError: true,
+          };
+        }
+
+        if (!data) {
+          return {
+            content: [{ type: "text" as const, text: `Thought not found: ${id}` }],
             isError: true,
           };
         }
@@ -254,6 +261,7 @@ function buildServer(): McpServer {
             const m = t.metadata || {};
             const parts = [
               `--- Result ${i + 1} (${(t.similarity * 100).toFixed(1)}% match) ---`,
+              `ID: ${t.id}`,
               `Captured: ${new Date(t.created_at).toLocaleDateString()}`,
               `Type: ${m.type || "unknown"}`,
             ];
@@ -307,7 +315,7 @@ function buildServer(): McpServer {
       try {
         let q = supabase
           .from("thoughts")
-          .select("content, metadata, created_at")
+          .select("id, content, metadata, created_at")
           .order("created_at", { ascending: false })
           .limit(limit);
 
@@ -335,12 +343,12 @@ function buildServer(): McpServer {
 
         const results = data.map(
           (
-            t: { content: string; metadata: Record<string, unknown>; created_at: string },
+            t: { id: string; content: string; metadata: Record<string, unknown>; created_at: string },
             i: number
           ) => {
             const m = t.metadata || {};
             const tags = Array.isArray(m.topics) ? (m.topics as string[]).join(", ") : "";
-            return `${i + 1}. [${new Date(t.created_at).toLocaleDateString()}] (${m.type || "??"}${tags ? " - " + tags : ""})\n   ${t.content}`;
+            return `${i + 1}. [${new Date(t.created_at).toLocaleDateString()}] (${m.type || "??"}${tags ? " - " + tags : ""})\n   ID: ${t.id}\n   ${t.content}`;
           }
         );
 
@@ -378,10 +386,31 @@ function buildServer(): McpServer {
           .from("thoughts")
           .select("*", { count: "exact", head: true });
 
-        const { data } = await supabase
-          .from("thoughts")
-          .select("metadata, created_at")
-          .order("created_at", { ascending: false });
+        // PostgREST caps each response (1,000 rows by default), so page through
+        // the table. Otherwise every aggregate below describes only the newest
+        // page while "Total thoughts" covers the whole corpus. Keyset paging on
+        // (created_at, id) means a thought captured mid-scan cannot shift the
+        // pages and repeat or skip a row, and the page size the server actually
+        // returns (max-rows) does not matter.
+        const data: { id: string; metadata: Record<string, unknown> | null; created_at: string }[] = [];
+        for (;;) {
+          let q = supabase
+            .from("thoughts")
+            .select("id, metadata, created_at")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(1000);
+          const last = data[data.length - 1];
+          if (last) {
+            q = q.or(
+              `created_at.lt."${last.created_at}",and(created_at.eq."${last.created_at}",id.lt.${last.id})`
+            );
+          }
+          const { data: page, error } = await q;
+          if (error) throw new Error(error.message);
+          if (!page || page.length === 0) break;
+          data.push(...page);
+        }
 
         const types: Record<string, number> = {};
         const topics: Record<string, number> = {};
@@ -494,7 +523,7 @@ function buildServer(): McpServer {
           confirmation += ` | Actions: ${(meta.action_items as string[]).join("; ")}`;
 
         return {
-          content: [{ type: "text" as const, text: confirmation }],
+          content: [{ type: "text" as const, text: `${confirmation}\nID: ${thoughtId}` }],
         };
       } catch (err: unknown) {
         return {
