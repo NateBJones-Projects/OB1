@@ -32,6 +32,76 @@ jobs:
       cancel-in-progress: true
 
     steps:
+      # Auto-Label PRs runs on pull_request, where fork PRs get a read-only
+      # token. This step applies the same labels with the write token here.
+      # It reads only the changed-file list from the API. It runs first and
+      # resolves the PR itself, because the gate-context verification below
+      # accepts only open PRs and a PR can merge before this workflow starts.
+      # Keep the path map in sync with auto-label.yml.
+      - name: Apply contribution labels
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            const forkOwner = run.head_repository?.owner?.login;
+            if (!forkOwner || !run.head_branch) {
+              core.notice('Missing source identity, contribution labels skipped.');
+              return;
+            }
+            // Same identity checks as the verification step, but a merged PR
+            // also counts. Its head SHA is frozen at merge, so a stale run
+            // still cannot match.
+            const candidates = await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'all',
+              head: `${forkOwner}:${run.head_branch}`, per_page: 100
+            });
+            const matches = candidates.filter(pr =>
+              (pr.state === 'open' || pr.merged_at) &&
+              pr.head.sha === run.head_sha && pr.head.ref === run.head_branch &&
+              pr.head.repo?.id === run.head_repository?.id &&
+              pr.base.repo.id === context.payload.repository.id);
+            if (matches.length !== 1) {
+              core.notice('Gate run has no unique open or merged PR, contribution labels skipped.');
+              return;
+            }
+            const prNumber = matches[0].number;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number: prNumber, per_page: 100,
+            });
+
+            const labels = new Set();
+            const pathMap = {
+              'recipes/': 'recipe',
+              'schemas/': 'schema',
+              'dashboards/': 'dashboard',
+              'integrations/': 'integration',
+              'skills/': 'skill',
+              'primitives/': 'primitive',
+              'extensions/': 'extension',
+            };
+
+            for (const file of files) {
+              for (const [prefix, label] of Object.entries(pathMap)) {
+                if (file.filename.startsWith(prefix) && !file.filename.includes('_template/')) {
+                  labels.add(label);
+                }
+              }
+              if (file.filename.startsWith('docs/') || (file.filename.endsWith('.md') && !file.filename.includes('/'))) {
+                labels.add('documentation');
+              }
+            }
+
+            if (labels.size > 0) {
+              await github.rest.issues.addLabels({
+                owner, repo, issue_number: prNumber, labels: [...labels],
+              });
+              console.log(`Applied labels to #${prNumber}: ${[...labels].join(', ')}`);
+            } else {
+              console.log(`No contribution directories detected on #${prNumber}, no labels applied.`);
+            }
+
       - name: Checkout base repository
         uses: actions/checkout@v4
         with:
@@ -100,55 +170,6 @@ jobs:
             for (const [key, value] of Object.entries(verified)) {
               const output = key === 'failed' ? 'gate_failed' : key;
               core.setOutput(output, String(value));
-            }
-
-      # Auto-Label PRs runs on pull_request, where fork PRs get a read-only
-      # token. This step applies the same labels with the write token here.
-      # It reads only the changed-file list from the API. Keep the path map in
-      # sync with auto-label.yml.
-      - name: Apply contribution labels
-        if: steps.artifact.outputs.found == 'true'
-        uses: actions/github-script@v7
-        env:
-          PR_NUMBER: ${{ steps.context.outputs.pr_number }}
-        with:
-          script: |
-            const prNumber = Number(process.env.PR_NUMBER);
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner, repo, pull_number: prNumber, per_page: 100,
-            });
-
-            const labels = new Set();
-            const pathMap = {
-              'recipes/': 'recipe',
-              'schemas/': 'schema',
-              'dashboards/': 'dashboard',
-              'integrations/': 'integration',
-              'skills/': 'skill',
-              'primitives/': 'primitive',
-              'extensions/': 'extension',
-            };
-
-            for (const file of files) {
-              for (const [prefix, label] of Object.entries(pathMap)) {
-                if (file.filename.startsWith(prefix) && !file.filename.includes('_template/')) {
-                  labels.add(label);
-                }
-              }
-              if (file.filename.startsWith('docs/') || (file.filename.endsWith('.md') && !file.filename.includes('/'))) {
-                labels.add('documentation');
-              }
-            }
-
-            if (labels.size > 0) {
-              await github.rest.issues.addLabels({
-                owner, repo, issue_number: prNumber, labels: [...labels],
-              });
-              console.log(`Applied labels: ${[...labels].join(', ')}`);
-            } else {
-              console.log('No contribution directories detected, no labels applied.');
             }
 
       - name: Post gate summary and sync security label

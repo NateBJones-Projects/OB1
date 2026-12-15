@@ -1,9 +1,9 @@
 name: Auto-Label PRs
 
 # This workflow runs on `pull_request`, not `pull_request_target`. GitHub
-# blocks `pull_request_target` on public repositories by default (enforced
-# 2026-12-02), which stopped this job from starting and left the required
-# `label` check unreported on every new commit.
+# blocks `pull_request_target` on public repositories by default, which
+# stopped this job from starting and left the required `label` check
+# unreported on every new commit.
 #
 # On a fork PR the token here is read-only, so this job works out the labels
 # and reports the `label` check. OB1 PR Follow-Ups, which runs with a write
