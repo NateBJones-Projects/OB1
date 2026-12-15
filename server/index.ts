@@ -388,22 +388,28 @@ function buildServer(): McpServer {
 
         // PostgREST caps each response (1,000 rows by default), so page through
         // the table. Otherwise every aggregate below describes only the newest
-        // page while "Total thoughts" covers the whole corpus. Advance by the
-        // rows actually returned so a lower max-rows setting still works.
-        const data: { metadata: Record<string, unknown> | null; created_at: string }[] = [];
-        const pageSize = 1000;
-        for (let from = 0; ; ) {
-          const { data: page, error } = await supabase
+        // page while "Total thoughts" covers the whole corpus. Keyset paging on
+        // (created_at, id) means a thought captured mid-scan cannot shift the
+        // pages and repeat or skip a row, and the page size the server actually
+        // returns (max-rows) does not matter.
+        const data: { id: string; metadata: Record<string, unknown> | null; created_at: string }[] = [];
+        for (;;) {
+          let q = supabase
             .from("thoughts")
-            .select("metadata, created_at")
+            .select("id, metadata, created_at")
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
-            .range(from, from + pageSize - 1);
+            .limit(1000);
+          const last = data[data.length - 1];
+          if (last) {
+            q = q.or(
+              `created_at.lt."${last.created_at}",and(created_at.eq."${last.created_at}",id.lt.${last.id})`
+            );
+          }
+          const { data: page, error } = await q;
           if (error) throw new Error(error.message);
           if (!page || page.length === 0) break;
           data.push(...page);
-          from += page.length;
-          if (count !== null && data.length >= count) break;
         }
 
         const types: Record<string, number> = {};
