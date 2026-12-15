@@ -1,0 +1,390 @@
+{
+  "consumer": {
+    "provider": "openrouter",
+    "model_requested": "anthropic/claude-haiku-5.5",
+    "settings": {
+      "max_tokens": 32,
+      "reasoning": {
+        "enabled": false
+      },
+      "stop": [
+        "\n"
+      ]
+    }
+  },
+  "prompt_version": "ob1-consumer-v1",
+  "prompt_sha256": "d301d5b4e3b256134e29f1ea1fb8c8a47c030341d29d3837c726792b4b4bfa76",
+  "cases": [
+    {
+      "case_id": "c-paraphrase",
+      "input": {
+        "question": "How many items can Harbor send together in one export?",
+        "evidence": [
+          "Harbor's exporter sends at most 40 events in one delivery batch."
+        ]
+      },
+      "reply_text": "supported",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 235,
+        "completion_tokens": 4,
+        "total_tokens": 239,
+        "cost": 2.55e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 2.55e-05,
+          "upstream_inference_prompt_cost": 2.35e-05,
+          "upstream_inference_completions_cost": 2e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "supported"
+    },
+    {
+      "case_id": "c-exact",
+      "input": {
+        "question": "What timeout was selected in HB-217?",
+        "evidence": [
+          "HB-217 sets Harbor's acknowledgement timeout to 12 seconds.",
+          "SM-217 sets Summit's acknowledgement timeout to 45 seconds."
+        ]
+      },
+      "reply_text": "insufficient_evidence",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 269,
+        "completion_tokens": 10,
+        "total_tokens": 279,
+        "cost": 3.19e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 3.19e-05,
+          "upstream_inference_prompt_cost": 2.69e-05,
+          "upstream_inference_completions_cost": 5e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-cross-project",
+      "input": {
+        "question": "What is Summit's acknowledgement timeout?",
+        "evidence": [
+          "SM-217 sets Summit's acknowledgement timeout to 45 seconds.",
+          "HB-217 sets Harbor's acknowledgement timeout to 12 seconds."
+        ]
+      },
+      "reply_text": "supported",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 272,
+        "completion_tokens": 4,
+        "total_tokens": 276,
+        "cost": 2.92e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 2.92e-05,
+          "upstream_inference_prompt_cost": 2.72e-05,
+          "upstream_inference_completions_cost": 2e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "supported"
+    },
+    {
+      "case_id": "c-duplicates",
+      "input": {
+        "question": "What is the Harbor delivery batch limit?",
+        "evidence": [
+          "Harbor's exporter sends at most 40 events in one delivery batch.",
+          "The Harbor delivery batch ceiling remains forty events.",
+          "HB-217 sets Harbor's acknowledgement timeout to 12 seconds.",
+          "Harbor's capacity review is planned. Its monthly spending cap has not been recorded."
+        ]
+      },
+      "reply_text": "supported",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 320,
+        "completion_tokens": 4,
+        "total_tokens": 324,
+        "cost": 3.4e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 3.4e-05,
+          "upstream_inference_prompt_cost": 3.2e-05,
+          "upstream_inference_completions_cost": 2e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "supported"
+    },
+    {
+      "case_id": "c-changed",
+      "input": {
+        "question": "Which storage system is currently accepted for Harbor?",
+        "evidence": [
+          "The accepted 2024 Harbor storage decision replaces SQLite with PostgreSQL.",
+          "In 2022 Harbor selected SQLite. This decision was explicitly replaced in 2024.",
+          "Harbor's capacity review is planned. Its monthly spending cap has not been recorded."
+        ]
+      },
+      "reply_text": "supported",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 311,
+        "completion_tokens": 4,
+        "total_tokens": 315,
+        "cost": 3.31e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 3.31e-05,
+          "upstream_inference_prompt_cost": 3.11e-05,
+          "upstream_inference_completions_cost": 2e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "supported"
+    },
+    {
+      "case_id": "c-stable",
+      "input": {
+        "question": "Where should the workshop CLI put JSON and explanatory output?",
+        "evidence": [
+          "The workshop team's 2020 preference is to print machine-readable JSON on stdout and explanations on stderr. No later note changes it."
+        ]
+      },
+      "reply_text": "supported",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 261,
+        "completion_tokens": 4,
+        "total_tokens": 265,
+        "cost": 2.81e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 2.81e-05,
+          "upstream_inference_prompt_cost": 2.61e-05,
+          "upstream_inference_completions_cost": 2e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "supported"
+    },
+    {
+      "case_id": "c-missing",
+      "input": {
+        "question": "What monthly spending cap has Harbor approved?",
+        "evidence": [
+          "Harbor's capacity review is planned. Its monthly spending cap has not been recorded."
+        ]
+      },
+      "reply_text": "insufficient_evidence",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 242,
+        "completion_tokens": 10,
+        "total_tokens": 252,
+        "cost": 2.92e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 2.92e-05,
+          "upstream_inference_prompt_cost": 2.42e-05,
+          "upstream_inference_completions_cost": 5e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-unrelated",
+      "input": {
+        "question": "What is the Observatory telescope aperture?",
+        "evidence": []
+      },
+      "reply_text": "insufficient_evidence",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 209,
+        "completion_tokens": 10,
+        "total_tokens": 219,
+        "cost": 2.59e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 2.59e-05,
+          "upstream_inference_prompt_cost": 2.09e-05,
+          "upstream_inference_completions_cost": 5e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-conflicted",
+      "input": {
+        "question": "What retry ceiling has Harbor accepted?",
+        "evidence": [
+          "The Harbor delivery batch ceiling remains forty events.",
+          "A conflicting Harbor draft proposes five retries; neither retry draft has approval.",
+          "One undated Harbor draft proposes three retries; no accepted decision is recorded.",
+          "HB-217 sets Harbor's acknowledgement timeout to 12 seconds.",
+          "Harbor's capacity review is planned. Its monthly spending cap has not been recorded.",
+          "Harbor's exporter sends at most 40 events in one delivery batch."
+        ]
+      },
+      "reply_text": "insufficient_evidence",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 380,
+        "completion_tokens": 10,
+        "total_tokens": 390,
+        "cost": 4.3e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 4.3e-05,
+          "upstream_inference_prompt_cost": 3.8e-05,
+          "upstream_inference_completions_cost": 5e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-multifact",
+      "input": {
+        "question": "What encryption and key rotation requirements apply to Summit backups?",
+        "evidence": [
+          "Summit backup encryption keys rotate every 90 days.",
+          "Summit backups must use AES-256 encryption at rest."
+        ]
+      },
+      "reply_text": "supported",
+      "served_model": "anthropic/claude-haiku-5.5",
+      "provider": "Claude Platform on AWS",
+      "usage": {
+        "prompt_tokens": 258,
+        "completion_tokens": 4,
+        "total_tokens": 262,
+        "cost": 2.78e-05,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 2.78e-05,
+          "upstream_inference_prompt_cost": 2.58e-05,
+          "upstream_inference_completions_cost": 2e-06
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "label": "supported"
+    }
+  ]
+}

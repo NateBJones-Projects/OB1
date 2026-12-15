@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "suite_fingerprints": {
+    "corpus": "82b4d1686dbc39f4f224d55bb5f886d8ce0845fb4be8cfcb8404f9bd8b728891",
+    "questions": "fc6292aa25283bcd0043344805675353f19b68c22aa84cb930c2a6b58cac63ee",
+    "judgments": "d6b186b60227260ffe4f7903b9485cbdd552be71810217adc7046bd75a25859d"
+  },
+  "settings": {
+    "limit": 10,
+    "threshold": 0.5,
+    "filter": {}
+  },
+  "provenance": {
+    "kind": "observed_rankings",
+    "backend_revision": "238df6cefd307745d1fe49d10b96797903bf25ac",
+    "capture_sha256": "e02e9ec8a21e08e383d960a3e03b432c29ce72ef11f6496a18fbfc4aae4eaebd",
+    "mapping_sha256": "8eb411ba520408b6d50f53e79d460b7dc5cbfac39255d986f252915dc9e1e4c5"
+  },
+  "cases": [
+    {
+      "case_id": "c-paraphrase",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-delivery-a"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-exact",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-lookalike"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-cross-project",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-lookalike"
+        },
+        {
+          "record_id": "r-identifier"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-duplicates",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-delivery-a"
+        },
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-budget-note"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-changed",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-decision-new"
+        },
+        {
+          "record_id": "r-decision-old"
+        },
+        {
+          "record_id": "r-budget-note"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-stable",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-preference-old"
+        }
+      ],
+      "reported_outcome": "supported"
+    },
+    {
+      "case_id": "c-missing",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-budget-note"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-unrelated",
+      "status": "ok",
+      "results": [],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-conflicted",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-delivery-b"
+        },
+        {
+          "record_id": "r-conflict-b"
+        },
+        {
+          "record_id": "r-conflict-a"
+        },
+        {
+          "record_id": "r-identifier"
+        },
+        {
+          "record_id": "r-budget-note"
+        },
+        {
+          "record_id": "r-delivery-a"
+        }
+      ],
+      "reported_outcome": "insufficient_evidence"
+    },
+    {
+      "case_id": "c-multifact",
+      "status": "ok",
+      "results": [
+        {
+          "record_id": "r-key-rotation"
+        },
+        {
+          "record_id": "r-encryption"
+        }
+      ],
+      "reported_outcome": "supported"
+    }
+  ]
+}

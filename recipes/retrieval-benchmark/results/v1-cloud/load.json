@@ -1,0 +1,78 @@
+[
+  {
+    "fixture_id": "r-delivery-a",
+    "result_text": "Captured as observation \u2014 Harbor, event processing"
+  },
+  {
+    "fixture_id": "r-delivery-b",
+    "result_text": "Captured as observation \u2014 Harbor, delivery, events"
+  },
+  {
+    "fixture_id": "r-identifier",
+    "result_text": "Captured as observation \u2014 Harbor, acknowledgment timeout, HB-217"
+  },
+  {
+    "fixture_id": "r-lookalike",
+    "result_text": "Captured as observation \u2014 Summit, acknowledgement timeout, SM-217"
+  },
+  {
+    "fixture_id": "r-decision-old",
+    "result_text": "Captured as observation \u2014 database selection, SQLite, decision change"
+  },
+  {
+    "fixture_id": "r-decision-new",
+    "result_text": "Captured as observation \u2014 Harbor storage, SQLite, PostgreSQL"
+  },
+  {
+    "fixture_id": "r-preference-old",
+    "result_text": "Captured as observation \u2014 workshop, JSON, stdout"
+  },
+  {
+    "fixture_id": "r-preference-other",
+    "result_text": "Captured as observation \u2014 workshop, chart highlights, color selection"
+  },
+  {
+    "fixture_id": "r-conflict-a",
+    "result_text": "Captured as observation \u2014 Harbor draft, decision-making, retries"
+  },
+  {
+    "fixture_id": "r-conflict-b",
+    "result_text": "Captured as observation \u2014 Harbor draft, retry proposals, approval process"
+  },
+  {
+    "fixture_id": "r-budget-note",
+    "result_text": "Captured as task \u2014 Harbor capacity, spending cap | Actions: Record Harbor's monthly spending cap"
+  },
+  {
+    "fixture_id": "r-weather",
+    "result_text": "Captured as observation \u2014 garden, weather, rain"
+  },
+  {
+    "fixture_id": "r-encryption",
+    "result_text": "Captured as observation \u2014 data security, encryption, backup"
+  },
+  {
+    "fixture_id": "r-key-rotation",
+    "result_text": "Captured as observation \u2014 encryption, backup, security | Actions: Rotate backup encryption keys"
+  },
+  {
+    "fixture_id": "r-filler-a",
+    "result_text": "Captured as observation \u2014 garden, clay pots"
+  },
+  {
+    "fixture_id": "r-filler-b",
+    "result_text": "Captured as observation \u2014 garden, tools, shed"
+  },
+  {
+    "fixture_id": "r-filler-c",
+    "result_text": "Captured as observation \u2014 garden, seeds, basil"
+  },
+  {
+    "fixture_id": "r-filler-d",
+    "result_text": "Captured as observation \u2014 gardening, watering can, capacity"
+  },
+  {
+    "fixture_id": "r-filler-e",
+    "result_text": "Captured as observation \u2014 garden, landscaping, materials"
+  }
+]

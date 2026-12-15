@@ -1,0 +1,12 @@
+[
+  {"case_id":"c-paraphrase","category":"paraphrase","question":"How many items can Harbor send together in one export?"},
+  {"case_id":"c-exact","category":"exact-identifier","question":"What timeout was selected in HB-217?"},
+  {"case_id":"c-cross-project","category":"cross-project-lookalike","question":"What is Summit's acknowledgement timeout?"},
+  {"case_id":"c-duplicates","category":"duplicates","question":"What is the Harbor delivery batch limit?"},
+  {"case_id":"c-changed","category":"changed-decision","question":"Which storage system is currently accepted for Harbor?"},
+  {"case_id":"c-stable","category":"stable-older-preference","question":"Where should the workshop CLI put JSON and explanatory output?"},
+  {"case_id":"c-missing","category":"missing-evidence","question":"What monthly spending cap has Harbor approved?"},
+  {"case_id":"c-unrelated","category":"unrelated-results","question":"What is the Observatory telescope aperture?"},
+  {"case_id":"c-conflicted","category":"unresolved-contradiction","question":"What retry ceiling has Harbor accepted?"},
+  {"case_id":"c-multifact","category":"multiple-required-facts","question":"What encryption and key rotation requirements apply to Summit backups?"}
+]

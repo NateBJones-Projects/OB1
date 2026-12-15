@@ -1,0 +1,24 @@
+{
+  "harness_version": "1",
+  "started_at": "2026-12-04T17:52:11Z",
+  "target": "cloud",
+  "identifier": "jwejhhssrpukkhcdmwhw",
+  "mcp_host": "jwejhhssrpukkhcdmwhw.supabase.co",
+  "backend_revision": "238df6cefd307745d1fe49d10b96797903bf25ac",
+  "embedding_model": "openai/text-embedding-3-small",
+  "consumer_model": "anthropic/claude-haiku-5.5",
+  "consumer_settings": {
+    "max_tokens": 32,
+    "reasoning": {
+      "enabled": false
+    },
+    "stop": [
+      "\n"
+    ]
+  },
+  "prompt_version": "ob1-consumer-v1",
+  "finished_at": "2026-12-04T17:52:59Z",
+  "status": "complete",
+  "stop_reason": null,
+  "embedding_dimensions": 1536
+}

@@ -1,0 +1,21 @@
+[
+  {"id":"r-delivery-a","duplicate_group":"g-delivery","scope":"harbor","fact":"batch-limit","validity":"current","text":"Harbor's exporter sends at most 40 events in one delivery batch."},
+  {"id":"r-delivery-b","duplicate_group":"g-delivery","scope":"harbor","fact":"batch-limit","validity":"current","text":"The Harbor delivery batch ceiling remains forty events."},
+  {"id":"r-identifier","duplicate_group":"g-harbor-timeout","scope":"harbor","fact":"acknowledgement-timeout","validity":"current","text":"HB-217 sets Harbor's acknowledgement timeout to 12 seconds."},
+  {"id":"r-lookalike","duplicate_group":"g-summit-timeout","scope":"summit","fact":"acknowledgement-timeout","validity":"current","text":"SM-217 sets Summit's acknowledgement timeout to 45 seconds."},
+  {"id":"r-decision-old","duplicate_group":"g-storage-old","scope":"harbor","fact":"storage-choice","validity":"superseded","text":"In 2022 Harbor selected SQLite. This decision was explicitly replaced in 2024."},
+  {"id":"r-decision-new","duplicate_group":"g-storage-new","scope":"harbor","fact":"storage-choice","validity":"current","text":"The accepted 2024 Harbor storage decision replaces SQLite with PostgreSQL."},
+  {"id":"r-preference-old","duplicate_group":"g-output-preference","scope":"workshop","fact":"terminal-output","validity":"stable","text":"The workshop team's 2020 preference is to print machine-readable JSON on stdout and explanations on stderr. No later note changes it."},
+  {"id":"r-preference-other","duplicate_group":"g-color-preference","scope":"workshop","fact":"chart-color","validity":"current","text":"In 2025 the workshop team selected violet for chart highlights."},
+  {"id":"r-conflict-a","duplicate_group":"g-retry-three","scope":"harbor","fact":"retry-ceiling","validity":"unresolved","text":"One undated Harbor draft proposes three retries; no accepted decision is recorded."},
+  {"id":"r-conflict-b","duplicate_group":"g-retry-five","scope":"harbor","fact":"retry-ceiling","validity":"unresolved","text":"A conflicting Harbor draft proposes five retries; neither retry draft has approval."},
+  {"id":"r-budget-note","duplicate_group":"g-budget-planning","scope":"harbor","fact":"budget-planning","validity":"current","text":"Harbor's capacity review is planned. Its monthly spending cap has not been recorded."},
+  {"id":"r-weather","duplicate_group":"g-weather","scope":"garden","fact":"weather","validity":"current","text":"The garden log records rain on Tuesday."},
+  {"id":"r-encryption","duplicate_group":"g-encryption","scope":"summit","fact":"encryption","validity":"current","text":"Summit backups must use AES-256 encryption at rest."},
+  {"id":"r-key-rotation","duplicate_group":"g-key-rotation","scope":"summit","fact":"key-rotation","validity":"current","text":"Summit backup encryption keys rotate every 90 days."},
+  {"id":"r-filler-a","duplicate_group":"g-filler-a","scope":"garden","fact":"pots","validity":"current","text":"The garden keeps six clay pots."},
+  {"id":"r-filler-b","duplicate_group":"g-filler-b","scope":"garden","fact":"tools","validity":"current","text":"The garden shed has a red rake."},
+  {"id":"r-filler-c","duplicate_group":"g-filler-c","scope":"garden","fact":"seeds","validity":"current","text":"The garden seed drawer contains basil."},
+  {"id":"r-filler-d","duplicate_group":"g-filler-d","scope":"garden","fact":"watering","validity":"current","text":"The garden watering can holds two litres."},
+  {"id":"r-filler-e","duplicate_group":"g-filler-e","scope":"garden","fact":"path","validity":"current","text":"The garden path uses pale gravel."}
+]
