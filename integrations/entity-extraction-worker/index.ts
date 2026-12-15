@@ -69,6 +69,21 @@ const FETCH_TIMEOUT_MS = Math.max(
   Number.parseInt(Deno.env.get("FETCH_TIMEOUT_MS") ?? "60000", 10) || 60000,
 );
 
+/**
+ * How long a row may sit in 'processing' before the next invocation treats its
+ * claim as abandoned and returns it to 'pending'. An invocation that dies after
+ * claiming rows (resource limit, platform timeout, crash) never updates them,
+ * so without a reclaim they stay in 'processing' forever.
+ *
+ * Default 10 minutes, and values below 5 minutes are raised to 5: the platform
+ * wall-clock is 150s, so a live invocation can never still hold a claim that old.
+ * Set to 0 to turn the reclaim off.
+ */
+const _staleClaimRaw = Number.parseInt(Deno.env.get("STALE_CLAIM_MS") ?? "600000", 10);
+const STALE_CLAIM_MS = _staleClaimRaw === 0
+  ? 0
+  : Math.max(300000, Number.isNaN(_staleClaimRaw) ? 600000 : _staleClaimRaw);
+
 /** Wrap fetch with an AbortController so stuck upstreams can't exceed the timeout. */
 async function fetchWithTimeout(
   url: string,
@@ -502,8 +517,33 @@ async function peekQueueItems(limit: number): Promise<Array<{ thought_id: string
   return data;
 }
 
+/**
+ * Return rows abandoned in 'processing' (claimed longer ago than STALE_CLAIM_MS)
+ * to 'pending' so they can be claimed again. Only touches rows whose started_at
+ * is older than the cutoff; rows claimed by a live invocation are left alone.
+ */
+async function reclaimStaleClaims(): Promise<void> {
+  if (STALE_CLAIM_MS <= 0) return;
+  const cutoff = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
+  const { data, error } = await supabase
+    .from("entity_extraction_queue")
+    .update({ status: "pending", started_at: null, worker_version: null })
+    .eq("status", "processing")
+    .lt("started_at", cutoff)
+    .select("thought_id");
+  if (error) {
+    console.error("Failed to reclaim stale queue claims:", error);
+    return;
+  }
+  if (data && data.length > 0) {
+    console.warn(`Reclaimed ${data.length} stale 'processing' queue item(s) older than ${STALE_CLAIM_MS}ms`);
+  }
+}
+
 /** Atomically claim pending items — returns only items this worker actually acquired. */
 async function claimQueueItems(limit: number): Promise<Array<{ thought_id: string }>> {
+  await reclaimStaleClaims();
+
   const { data: pending, error: fetchError } = await supabase
     .from("entity_extraction_queue")
     .select("thought_id")

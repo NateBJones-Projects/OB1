@@ -58,7 +58,8 @@ Optional safety knobs:
 ```bash
 supabase secrets set \
   ENTITY_EXTRACTION_MAX_CALLS="10000" \
-  FETCH_TIMEOUT_MS="60000"
+  FETCH_TIMEOUT_MS="60000" \
+  STALE_CLAIM_MS="600000"
 ```
 
 - `ENTITY_EXTRACTION_MAX_CALLS` — cap on LLM extraction calls per container
@@ -69,6 +70,12 @@ supabase secrets set \
 - `FETCH_TIMEOUT_MS` — hard timeout on every LLM fetch (default `60000`).
   Protects against stalled upstreams consuming the 150s Edge Function
   wall-clock.
+- `STALE_CLAIM_MS` — age at which a row still in `processing` is treated as
+  abandoned by a crashed invocation and returned to `pending` at the start of
+  the next claim (default `600000`, 10 minutes; values below `300000` are
+  raised to 5 minutes so a live 150s invocation can never be reclaimed; set
+  to `0` to turn the reclaim off). Only rows whose `started_at` is older than
+  this are touched.
 
 ### 3. Backfill the Extraction Queue
 
@@ -186,11 +193,11 @@ After completing setup and running the worker, you should be able to:
 Set at least one of `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` as a Supabase secret.
 
 **Queue items stuck in "processing"**
-If the worker crashes mid-batch, items remain in "processing" status. Reset them:
+If an invocation dies after claiming rows (for example a `WORKER_RESOURCE_LIMIT` response), those rows stay in `processing`. The worker now recovers them on its own: at the start of every claim it resets rows whose `started_at` is older than `STALE_CLAIM_MS` (default 10 minutes) back to `pending`. Recent claims are never touched, so a run that is still working is safe. To reset immediately, run:
 
 ```sql
 UPDATE entity_extraction_queue
-SET status = 'pending', started_at = NULL
+SET status = 'pending', started_at = NULL, worker_version = NULL
 WHERE status = 'processing'
   AND started_at < now() - interval '10 minutes';
 ```
