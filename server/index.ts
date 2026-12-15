@@ -173,11 +173,18 @@ function buildServer(): McpServer {
           .from("thoughts")
           .select("id, content, metadata, created_at, updated_at")
           .eq("id", id)
-          .single();
+          .maybeSingle();
 
         if (error) {
           return {
             content: [{ type: "text" as const, text: `Fetch error: ${error.message}` }],
+            isError: true,
+          };
+        }
+
+        if (!data) {
+          return {
+            content: [{ type: "text" as const, text: `Thought not found: ${id}` }],
             isError: true,
           };
         }
