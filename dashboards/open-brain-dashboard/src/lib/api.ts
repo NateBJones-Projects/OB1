@@ -165,6 +165,7 @@ function parseSearchResults(text: string): Thought[] {
 	for (const block of blocks) {
 		const lines = block.trim().split('\n');
 		let content = '';
+		let id = '';
 		let createdAt = '';
 		let type: ThoughtType = 'observation';
 		const topics: string[] = [];
@@ -176,6 +177,8 @@ function parseSearchResults(text: string): Thought[] {
 		for (const line of lines) {
 			if (line.startsWith('--- Result ')) {
 				continue;
+			} else if (!inContent && line.startsWith('ID:')) {
+				id = line.replace('ID:', '').trim();
 			} else if (line.startsWith('Captured:')) {
 				createdAt = line.replace('Captured:', '').trim();
 			} else if (line.startsWith('Type:')) {
@@ -198,7 +201,7 @@ function parseSearchResults(text: string): Thought[] {
 		
 		if (content) {
 			thoughts.push({
-				id: crypto.randomUUID(),
+				id: id || crypto.randomUUID(),
 				content,
 				metadata: { type, topics, people, action_items: actionItems, dates_mentioned: [] },
 				created_at: createdAt ? new Date(createdAt).toISOString() : new Date().toISOString(),
@@ -222,6 +225,7 @@ function parseListResults(text: string): Thought[] {
 	for (const chunk of chunks) {
 		const lines = chunk.split('\n');
 		const header = lines.shift()?.trim() || '';
+		const id = /^\s*ID: /.test(lines[0] || '') ? lines.shift()!.replace('ID:', '').trim() : '';
 		const content = lines.join('\n').trim();
 		const match = header.match(/^\d+\.\s*\[([^\]]+)\]\s*\(([^)]+)\)$/);
 		if (!match || !content) continue;
@@ -230,7 +234,7 @@ function parseListResults(text: string): Thought[] {
 		const [type, ...topicParts] = metaStr.split(' - ');
 
 		thoughts.push({
-			id: crypto.randomUUID(),
+			id: id || crypto.randomUUID(),
 			content,
 			metadata: {
 				type: type.trim() as ThoughtType,
