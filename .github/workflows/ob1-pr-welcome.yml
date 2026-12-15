@@ -1,0 +1,92 @@
+name: OB1 PR Welcome
+
+# Welcomes first-time PR authors. This used to run on `pull_request_target`
+# in welcome-new-contributors.yml, which GitHub blocks on public repositories
+# by default (enforced 2026-12-02), so it ended in `startup_failure`.
+#
+# It runs from the default branch after OB1 PR Gate, with a write token, and
+# checks out nothing. It reads only API metadata (the PR author, the PR list)
+# and never touches PR code. The comment carries a marker so reruns on later
+# pushes do not repeat it.
+on:
+  workflow_run:
+    workflows:
+      - "OB1 PR Gate"
+    types: [completed]
+
+permissions:
+  pull-requests: write
+  issues: write
+
+jobs:
+  welcome:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ob1-pr-welcome-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    steps:
+      - name: Welcome first-time PR author
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            const marker = '<!-- ob1-pr-welcome -->';
+
+            // Resolve the PR from the API-reported fork and branch, then pin
+            // its SHA, the same way OB1 PR Follow-Ups does.
+            const forkOwner = run.head_repository?.owner?.login;
+            if (!forkOwner || !run.head_branch) {
+              console.log('Missing source identity; skipping welcome.');
+              return;
+            }
+            const candidates = await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'open',
+              head: `${forkOwner}:${run.head_branch}`, per_page: 100,
+            });
+            const matches = candidates.filter(pr =>
+              pr.head.sha === run.head_sha &&
+              pr.head.repo?.id === run.head_repository?.id &&
+              pr.base.repo.id === context.payload.repository.id);
+            if (matches.length !== 1) {
+              console.log('No unique current open PR for this gate run; skipping welcome.');
+              return;
+            }
+            const pr = matches[0];
+            const creator = pr.user.login;
+            if (pr.user.type === 'Bot') return;
+
+            // Already welcomed?
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100,
+            });
+            if (comments.some(c => c.body && c.body.includes(marker))) {
+              console.log('Welcome already posted.');
+              return;
+            }
+
+            // First PR? listForRepo returns issues and PRs; keep the PRs.
+            const mine = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, creator, state: 'all', per_page: 100,
+            });
+            const prCount = mine.filter(item => item.pull_request).length;
+            if (prCount > 1) {
+              console.log(`${creator} has ${prCount} PRs; not a first PR.`);
+              return;
+            }
+
+            const body = [
+              marker,
+              `Hey @${creator} — welcome to Open Brain Source! 👋`,
+              '',
+              'Thanks for submitting your first PR. The automated review will run shortly and check things like metadata, folder structure, and README completeness. If anything needs fixing, the review comment will tell you exactly what.',
+              '',
+              'Once the automated checks pass, a human admin will review for quality and clarity. Expect a response within a few days.',
+              '',
+              "If you have questions, check out [CONTRIBUTING.md](https://github.com/NateBJones-Projects/OB1/blob/main/CONTRIBUTING.md) or open an issue.",
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: pr.number, body,
+            });
