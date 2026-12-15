@@ -68,6 +68,16 @@ Both v1 runs use the consumer `anthropic/claude-haiku-5.5` through OpenRouter wi
 - **Result counts differ:** the self-hosted brain returned 56 result rows across the 10 questions, the Cloud brain 22, at the same search threshold. The top-ranked rows are nearly the same, so recall is unchanged, but the consumer reads more rows (see the exposure metrics in each `report.json`).
 - **Choosing a consumer:** the prompt asks for exactly one label, and the harness accepts nothing else. Some models add an explanation after the label. `anthropic/claude-sonnet-5.5` did so on every case, and OpenRouter does not let its reasoning be turned off. Haiku with reasoning off and a newline stop sequence returns bare labels.
 
+## Running the tests
+
+The `tests/` folder and `conftest.py` use pytest. From this folder, run:
+
+```bash
+python3 -B -m pytest -q
+```
+
+pytest is a development-only dependency: install it in your own environment if it is missing. The tests run offline and need no credentials. The live harness and the offline scorer use only the Python standard library. Run the tests on a POSIX filesystem and keep the repository's line endings, because they check Unix file permissions and pinned SHA-256 hashes.
+
 ## Troubleshooting
 
 Exit codes: `0` success, `1` a stop or refusal (one-line reason on stderr), `2` usage error.
