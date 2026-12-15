@@ -58,8 +58,10 @@ Optional safety knobs:
 ```bash
 supabase secrets set \
   ENTITY_EXTRACTION_MAX_CALLS="10000" \
-  FETCH_TIMEOUT_MS="60000" \
-  STALE_CLAIM_MS="600000"
+  FETCH_TIMEOUT_MS="60000"
+
+# Optional, off unless set: turns on the stale-claim reclaim described below
+supabase secrets set STALE_CLAIM_MS="600000"
 ```
 
 - `ENTITY_EXTRACTION_MAX_CALLS` — cap on LLM extraction calls per container
