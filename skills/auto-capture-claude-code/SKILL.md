@@ -16,7 +16,7 @@ requires_skills:
 
 ## Relationship to Upstream Skill
 
-This adapter implements the session-end capture behavior defined by the upstream [auto-capture skill](../auto-capture/) by **Jared Irish**. The base skill is a behavioral protocol — it describes when and what to capture during interactive session closes. This adapter is the concrete Claude Code binding: a Stop-hook script that fires the same capture behavior automatically when a session ends without a verbal trigger. The upstream skill and this adapter are complementary; install both for full coverage.
+This adapter implements the session-end capture behavior defined by the upstream [auto-capture skill](../auto-capture/) by **Jared Irish**. The base skill is a behavioral protocol — it describes when and what to capture during interactive session closes. This adapter is the concrete Claude Code binding: a `SessionEnd`-hook script that fires the same capture behavior automatically when a session ends without a verbal trigger. The upstream skill and this adapter are complementary; install both for full coverage.
 
 ## Problem
 
@@ -39,7 +39,7 @@ Together they ensure no valuable session falls through the cracks.
 
 ## How It Works
 
-1. Claude Code fires a `Stop` hook at session end, passing the transcript path
+1. Claude Code fires a `SessionEnd` hook at session end, passing the transcript path
    and session metadata via stdin as JSON.
 2. The hook script (`session-end-capture.mjs`) reads the transcript, filters out
    short or agent-only sessions, and formats the content.
@@ -74,13 +74,14 @@ extends it — it does not replace it.
    ```json
    {
      "hooks": {
-       "Stop": [
+       "SessionEnd": [
          {
            "matcher": "",
            "hooks": [
              {
                "type": "command",
-               "command": "node /path/to/session-end-capture.mjs"
+               "command": "node /path/to/session-end-capture.mjs",
+               "timeout": 30
              }
            ]
          }
@@ -88,6 +89,8 @@ extends it — it does not replace it.
      }
    }
    ```
+
+   If you previously registered this hook under `Stop`, remove that old `Stop` entry—otherwise capture will still run after every assistant turn and create duplicates.
 
 3. Set environment variables (in `.env.local` or your environment):
 

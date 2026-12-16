@@ -8,13 +8,13 @@
 
 ## Relationship to Upstream Skill
 
-This adapter implements the session-end capture behavior defined by the upstream [auto-capture skill](../auto-capture/) by **Jared Irish**. The base skill is a behavioral protocol — it describes when and what to capture during interactive session closes. This adapter is the concrete Claude Code binding: a Stop-hook script that fires the same capture behavior automatically when a session ends without a verbal trigger (terminal close, Ctrl+C, timeout). The upstream skill and this adapter are complementary; install both for full coverage.
+This adapter implements the session-end capture behavior defined by the upstream [auto-capture skill](../auto-capture/) by **Jared Irish**. The base skill is a behavioral protocol — it describes when and what to capture during interactive session closes. This adapter is the concrete Claude Code binding: a `SessionEnd`-hook script that fires the same capture behavior automatically when a session ends without a verbal trigger (terminal close, Ctrl+C, timeout). The upstream skill and this adapter are complementary; install both for full coverage.
 
 ## What It Does
 
 This adapter extends the base [auto-capture skill](../auto-capture/) with automatic ambient capture for Claude Code sessions. While the base skill handles interactive session-close captures (when the user explicitly says "wrap up"), this adapter ensures that sessions which end without a verbal trigger — terminal close, Ctrl+C, timeout — are still captured to Open Brain.
 
-The adapter installs as a Claude Code `Stop` hook. When a session ends:
+The adapter installs as a Claude Code `SessionEnd` hook. When a session ends:
 
 1. The hook script reads the session transcript
 2. Short sessions (< 3 user turns), agent-only sessions, and restricted content are skipped
@@ -53,18 +53,19 @@ cp skills/auto-capture-claude-code/session-end-capture.mjs /path/to/your/scripts
 
 ### 3. Register the Hook
 
-Add the Stop hook to your Claude Code settings (`.claude/settings.json` or `~/.claude/settings.json`):
+Add the `SessionEnd` hook to your Claude Code settings (`.claude/settings.json` or `~/.claude/settings.json`):
 
 ```json
 {
   "hooks": {
-    "Stop": [
+    "SessionEnd": [
       {
         "matcher": "",
         "hooks": [
           {
             "type": "command",
-            "command": "node /path/to/your/scripts/session-end-capture.mjs"
+            "command": "node /path/to/your/scripts/session-end-capture.mjs",
+            "timeout": 30
           }
         ]
       }
@@ -72,6 +73,8 @@ Add the Stop hook to your Claude Code settings (`.claude/settings.json` or `~/.c
   }
 }
 ```
+
+If you previously registered this hook under `Stop`, remove that old `Stop` entry—otherwise capture will still run after every assistant turn and create duplicates.
 
 ### 4. Set Environment Variables
 
