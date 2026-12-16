@@ -690,8 +690,8 @@ Pick your AI client below:
 > [!NOTE]
 > These steps are for Anthropic's official Claude Desktop app on macOS and Windows. Linux/community ports vary and aren't officially covered by this Connectors UI flow. No JSON config files. No Node.js. No terminal. This is the simplest connection method.
 
-1. Open Claude Desktop → **Settings** → **Connectors**
-2. Click **Add custom connector**
+1. Open Claude Desktop → **Settings** → **Customize**
+2. Click **Add connector**
 3. Name: `Open Brain`
 4. Remote MCP server URL: paste your **MCP Connection URL** (the one ending in `?key=your-access-key`)
 5. Click **Add**
@@ -871,7 +871,7 @@ Your AI should retrieve the thought you just saved.
 
 **❌ Claude Desktop tools don't appear**
 
-On the official macOS/Windows Claude Desktop app, make sure you added the connector in Settings → Connectors. Verify the connector is enabled for your conversation — click the "+" button at the bottom of the chat, then Connectors, and check that Open Brain is toggled on. If the connector was added but tools still don't show, try removing and re-adding it with the same URL. If you're using a Linux/community port, its connector behavior can differ and isn't covered by this guide.
+On the official macOS/Windows Claude Desktop app, make sure you added the connector in Settings → Customize. Verify the connector is enabled for your conversation — click the "+" button at the bottom of the chat, then Connectors, and check that Open Brain is toggled on. If the connector was added but tools still don't show, try removing and re-adding it with the same URL. If you're using a Linux/community port, its connector behavior can differ and isn't covered by this guide.
 
 **❌ ChatGPT doesn't use the Open Brain tools**
 
