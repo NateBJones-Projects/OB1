@@ -35,6 +35,11 @@ const TOKEN_PATTERNS = [
   /(?<!\w|[\w-]-)eyJ[\w-]{10,500}\.eyJ[\w-]{10,}/,
   /(?<!\w|[\w-]-)e(?:y[JA]|w[o0k])[\w-]{10,500}\.e[\w-]{2,8000}\.[\w-]{20,}/,
 ];
+// A password in a URL, such as postgresql://user:password@host. The lookahead skips
+// placeholders (${VAR}, <password>, [YOUR-PASSWORD], ****), the local default
+// "postgres", and a port with a query string, such as :3000?email=ann@example.com.
+// Without the length limits, a long unbroken text can overflow the regex stack.
+const URL_PASSWORD = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:\/@"'`]{0,1000}:(?!(?:\$\{[^}@\s]{0,100}\}|\$\w{1,100}|<[^>@\s]{0,100}>|\[[^\]@\s]{0,100}\]|\{[^}@\s]{0,100}\}|\*+|x+|\.+|(?:your|my|db)?[-_]?(?:password|passwd|secret|postgres|example|changeme|redacted))@|\d{1,5}\?[\w.-]{1,100}=)[^\s\/"'`]{6,1000}@/i;
 const IS_WORKER = process.argv[2] === "--worker";
 const STARTED_AT = Date.now();
 // The worker runs outside Codex's hook limit; ingest can take 10-30s.
@@ -98,16 +103,17 @@ export function sensitivityReason(text, source = "message") {
   // screening slow enough to miss the hook limit.
   const raw = String(text || "").replace(/\s{2,}/g, " ");
   const unescaped = raw
-    .replace(/\\+([^\\]?)/g, (run, next) => (next && "nrt".includes(next) ? " " : /["']/.test(next) ? next : run))
+    .replace(/\\+([^\\]?)/g, (run, next) => (next && "nrt".includes(next) ? " " : /["'\/]/.test(next) ? next : run))
     .replace(/\s{2,}/g, " ");
   return matchSecret(raw, source) || (unescaped === raw ? "" : matchSecret(unescaped, source));
 }
 
 function matchSecret(value, source) {
-  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(value)) return "private_key";
+  if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/i.test(value)) return "private_key";
   if (/\botpauth:\/\//i.test(value)) return "otp_seed";
   if (TOKEN_PATTERNS.some((pattern) => pattern.test(value))) return "token_pattern";
   if (/[?&](?:key|token|access_token|api_key)=[A-Za-z0-9_-]{24,}/i.test(value)) return "credential_url";
+  if (URL_PASSWORD.test(value)) return "credential_url";
   if (/(?:\b(?:password|passphrase|api[_ -]?key|access[_ -]?token|client[_ -]?secret|bot[_ -]?token|authorization|bearer)\b|\b[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b)\s*["']?\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{16,}/i.test(value)) return "credential_assignment";
   if (/\bauthorization\s*["'`]?\]?\s*[:=]\s*["'`]?(?:bearer|basic|token)\s+[\w./+=~-]{8,}/i.test(value)) return "credential_header";
   // In prose, only a value with a digit counts.

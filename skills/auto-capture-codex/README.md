@@ -47,11 +47,11 @@ for an embedding and metadata. Tool calls, tool output and the context Codex gen
 
 The hook refuses the whole session, and logs only the reason, if it finds:
 
-- A private key or an `otpauth://` link (a one-time-password setup code)
+- A private key (PEM or PGP) or an `otpauth://` link (a one-time-password setup code)
 - A JSON Web Token, or a token with a known prefix (OpenAI, Anthropic, GitHub,
   GitLab, Slack, Stripe, Google, AWS, Supabase and Tailscale)
-- An `Authorization` value, an `x-...-key` header, a URL with a key in it, or a value
-  assigned to a name such as `password` or `API_KEY`
+- An `Authorization` value, an `x-...-key` header, a URL with a key or
+  password in it, or a value assigned to a name such as `password` or `API_KEY`
 - Bitwarden output that mentions a password, secret, vault, secure note or token
 - Computer-use tool calls, or user messages with images or other non-text content
 
@@ -60,7 +60,10 @@ sent. Expect false positives, such as sessions that work on test keys.
 
 This is pattern matching, not a guarantee: a secret that matches no pattern is
 sent. For example, a password or an `x-...-key` value under 16 characters is not
-caught. Don't install the hook if your sessions must never leave your machine.
+caught. Neither is a password in a URL if it is under 6 characters, contains a `/`,
+a space, a quotation mark or a backtick, or looks like a placeholder or local
+default, such as `postgres`, or if it or the user name is over about 1,000
+characters. Don't install the hook if your sessions must never leave your machine.
 
 ## Why This Isn't the Claude Code Adapter
 
