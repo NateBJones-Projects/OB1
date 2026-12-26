@@ -35,9 +35,13 @@ captures nothing. This adapter parses the Grok `chat_history` format directly.
    and no debounce needed.
 2. The hook locates the session's `chat_history.jsonl` (by `session_id` + `cwd`),
    parses the user/assistant turns, and skips short sessions (< 3 user turns).
-3. The formatted transcript is capped at 24k chars (embedding token limit) and
-   POSTed to the Open Brain REST `/ingest` endpoint for automatic thought
-   extraction. An `import_key` de-dupes retries.
+3. The hook only starts a detached background worker and exits, because Grok
+   waits at most 10 seconds for `SessionEnd` hooks when it exits. The worker does
+   the parsing and sending. If it can't start, the hook only queues the session
+   for a later session end to send.
+4. The formatted transcript is capped at 24k chars (embedding token limit), saved
+   to a local retry queue, and POSTed to the Open Brain REST `/ingest` endpoint
+   for automatic thought extraction. An `import_key` de-dupes retries.
 
 All errors are logged and swallowed — the hook never blocks Grok shutdown.
 
@@ -67,6 +71,11 @@ A working capture reads `disposition=captured:...`. `skipped:too_short`,
 
 ## Environment knobs
 
-- `GROK_HOME` — Grok home directory (default `~/.grok`); the script reads
+- `GROK_HOME` — Grok home directory (default `~/.grok`; a relative path is
+  ignored); the script reads
   `<GROK_HOME>/.env.local`, session transcripts, and writes `logs/`/`data/` there.
 - `OB_CAPTURE_MAX_CHARS` — payload size cap (default 24000).
+- `FETCH_TIMEOUT_MS` — ingest request timeout (default 90000; can only be shortened).
+
+Credentials come only from `<GROK_HOME>/.env.local` or the process environment,
+never from a repository's own `.env.local`.

@@ -26,8 +26,21 @@ const MIN_USER_TURNS = Number(process.env.OB_CAPTURE_MIN_USER_TURNS || 3);
 const MAX_INGEST_CHARS = Number(process.env.OB_CAPTURE_MAX_CHARS || 24000);
 const DEFAULT_DEBOUNCE_MS = 120000;
 const DEBOUNCE_MS = Number(process.env.OB_CAPTURE_DEBOUNCE_MS ?? DEFAULT_DEBOUNCE_MS);
-const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 10000);
-const HARD_TIMEOUT_MS = Number(process.env.OB_CAPTURE_HARD_TIMEOUT_MS || 25000);
+const RETRY_BATCH_SIZE = 3;
+// The hook itself must finish within Codex's hook timeout. The --deferred worker
+// is outside that limit, and ingest can take 10-30s, so it gets a longer window.
+const IS_DEFERRED = process.argv[2] === "--deferred";
+const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || (IS_DEFERRED ? 45000 : 10000));
+// The worker sleeps DEBOUNCE_MS before it captures, so its hard timeout has to
+// cover that sleep plus the network work (a batch of retries and its own post),
+// or it is killed before it posts.
+const BASE_HARD_TIMEOUT_MS = Number(
+  process.env.OB_CAPTURE_HARD_TIMEOUT_MS
+    || (IS_DEFERRED ? (RETRY_BATCH_SIZE + 1) * FETCH_TIMEOUT_MS + 10000 : 25000),
+);
+// Leave fresh queue entries alone: another worker may be sending them.
+const RETRY_MIN_AGE_MS = Math.max(120000, 2 * FETCH_TIMEOUT_MS);
+const HARD_TIMEOUT_MS = IS_DEFERRED ? DEBOUNCE_MS + BASE_HARD_TIMEOUT_MS : BASE_HARD_TIMEOUT_MS;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) {
   setTimeout(() => {
@@ -231,8 +244,6 @@ async function captureIfCurrent(sessionId, turnId) {
     return;
   }
 
-  await processRetryQueue(supabaseUrl, mcpKey);
-
   const payload = {
     text: formatTranscript(parsed, projectName),
     source_label: `codex:${projectName}`,
@@ -256,6 +267,9 @@ async function captureIfCurrent(sessionId, turnId) {
     appendLog(sessionId, projectName, parsed.userTurns, `error:fetch:${messageOf(error)}`);
     saveToRetryQueue(payload, error, sessionId);
   }
+
+  // Last, so slow retries never delay this capture past a newer turn.
+  await processRetryQueue(supabaseUrl, mcpKey);
 }
 
 async function postIngest(supabaseUrl, mcpKey, payload) {
@@ -271,9 +285,22 @@ async function postIngest(supabaseUrl, mcpKey, payload) {
 
 async function processRetryQueue(supabaseUrl, mcpKey) {
   ensureDirs();
-  const files = fs.readdirSync(RETRY_QUEUE_DIR).filter((file) => file.endsWith(".json")).sort().slice(0, 3);
+  const files = fs.readdirSync(RETRY_QUEUE_DIR).filter((file) => file.endsWith(".json")).sort()
+    .filter((file) => !(Date.now() - parseInt(file, 10) < RETRY_MIN_AGE_MS))
+    .slice(0, RETRY_BATCH_SIZE);
   for (const file of files) {
-    const filePath = path.join(RETRY_QUEUE_DIR, file);
+    // Claim the entry by renaming it with a new timestamp: only one worker can
+    // win, and if it is killed the entry becomes eligible again later.
+    // Drop earlier claims' prefixes first, so the name can't outgrow the
+    // filesystem's limit and strand the entry.
+    const original = file.replace(/^(?:\d{13}-\d+-)+(?=\d{13}-)/, "");
+    const claimed = `${Date.now()}-${process.pid}-${original}`;
+    const filePath = path.join(RETRY_QUEUE_DIR, claimed);
+    try {
+      fs.renameSync(path.join(RETRY_QUEUE_DIR, file), filePath);
+    } catch {
+      continue; // another worker took it
+    }
     let entry;
     try {
       entry = JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -284,7 +311,7 @@ async function processRetryQueue(supabaseUrl, mcpKey) {
       entry.attempt_count = Number(entry.attempt_count || 0) + 1;
       entry.error = messageOf(error);
       fs.writeFileSync(filePath, JSON.stringify(entry, null, 2));
-      if (entry.attempt_count >= 5) fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, file));
+      if (entry.attempt_count >= 5) fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, claimed));
     }
   }
 }
@@ -301,14 +328,10 @@ function saveToRetryQueue(payload, error, sessionId) {
   fs.writeFileSync(path.join(RETRY_QUEUE_DIR, `${Date.now()}-${safeSid}.json`), JSON.stringify(entry, null, 2));
 }
 
-async function fetchWithTimeout(url, opts) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    return await fetch(url, { ...opts, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+// The signal also covers reading the body, so a stalled response can't hold
+// the worker past the timeout.
+function fetchWithTimeout(url, opts) {
+  return fetch(url, { ...opts, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 }
 
 async function readStdinJson() {

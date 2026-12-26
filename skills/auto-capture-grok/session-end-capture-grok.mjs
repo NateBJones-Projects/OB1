@@ -11,25 +11,47 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import os from "os";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const HARD_TIMEOUT_MS = 25000;
+// Grok's exit waits at most 10 seconds for SessionEnd hooks, whatever their
+// "timeout" says, but ingest takes 10-30s. So the hook only starts a detached
+// worker (this same file with WORKER_FLAG) and exits; the worker does
+// everything else. The limits below apply to the worker.
+const WORKER_FLAG = "--worker";
+const IS_WORKER = process.argv.includes(WORKER_FLAG);
+const HARD_TIMEOUT_MS = 5 * 60 * 1000;
+const STARTED_AT = Date.now();
 const MIN_USER_TURNS = 3;
 // Cap the ingest payload under the embedding model's ~8191-token limit
 // (text-embedding-3-small). Long sessions otherwise make /ingest return HTTP 500.
 const MAX_INGEST_CHARS = Number(process.env.OB_CAPTURE_MAX_CHARS) || 24000;
 const RETRY_MAX_ATTEMPTS = 5;
 const RETRY_BATCH_SIZE = 3;
-const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS) || 10000;
+// Leave fresh entries alone: their original request may still be running on
+// the server (ingest takes 10-30s), and another session may own them.
+const RETRY_MIN_AGE_MS = 2 * 60 * 1000;
+// Per-request fetch timeout. Must be less than HARD_TIMEOUT_MS so an
+// abandoned fetch surfaces as TimeoutError, and less than RETRY_MIN_AGE_MS so
+// no other worker resends an entry whose request is still open. The
+// environment variable can only shorten it.
+const MAX_FETCH_TIMEOUT_MS = 90000;
+const envFetchTimeout = Number(process.env.FETCH_TIMEOUT_MS);
+const FETCH_TIMEOUT_MS = envFetchTimeout >= 1
+  ? Math.min(Math.floor(envFetchTimeout), MAX_FETCH_TIMEOUT_MS)
+  : MAX_FETCH_TIMEOUT_MS;
 
-const GROK_HOME = process.env.GROK_HOME || path.join(os.homedir(), ".grok");
+// Ignore a relative GROK_HOME: it would resolve inside the session's repository.
+const GROK_HOME = path.isAbsolute(process.env.GROK_HOME || "")
+  ? process.env.GROK_HOME
+  : path.join(os.homedir(), ".grok");
 const LOG_DIR = path.join(GROK_HOME, "logs");
 const LOG_PATH = path.join(LOG_DIR, "ambient-capture-grok.log");
 const RETRY_QUEUE_DIR = path.join(GROK_HOME, "data", "capture-retry-queue");
 const RETRY_DEAD_DIR = path.join(RETRY_QUEUE_DIR, "dead");
 
 setTimeout(() => {
-  appendLog("unknown", "unknown", 0, "hard_timeout_25s");
+  appendLog("unknown", "unknown", 0, `hard_timeout_${HARD_TIMEOUT_MS}ms`);
   process.exit(0);
 }, HARD_TIMEOUT_MS);
 
@@ -173,14 +195,10 @@ function buildImportKey(sessionId, formattedText) {
   return `grok:${sessionId}:${hash}`;
 }
 
-async function fetchWithTimeout(url, opts = {}, timeoutMs = FETCH_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...opts, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+// The signal also covers reading the body, so a stalled response can't hold
+// the worker past the timeout.
+function fetchWithTimeout(url, opts = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  return fetch(url, { ...opts, signal: AbortSignal.timeout(timeoutMs) });
 }
 
 function isRetryableStatus(status) {
@@ -190,6 +208,13 @@ function isRetryableStatus(status) {
 function ensureRetryDirs() {
   fs.mkdirSync(RETRY_QUEUE_DIR, { recursive: true });
   fs.mkdirSync(RETRY_DEAD_DIR, { recursive: true });
+}
+
+// Write then rename, so a killed hook never leaves a partial queue entry.
+function writeJsonAtomic(filePath, data) {
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+  fs.renameSync(tmp, filePath);
 }
 
 function saveToRetryQueue(payload, error, sessionId) {
@@ -203,9 +228,12 @@ function saveToRetryQueue(payload, error, sessionId) {
       error: String(error),
       attempt_count: 1,
     };
-    fs.writeFileSync(path.join(RETRY_QUEUE_DIR, filename), JSON.stringify(entry, null, 2));
+    const filePath = path.join(RETRY_QUEUE_DIR, filename);
+    writeJsonAtomic(filePath, entry);
+    return filePath;
   } catch (err) {
     console.error(`[retry-queue] Failed to save: ${err.message}`);
+    return null;
   }
 }
 
@@ -213,7 +241,7 @@ async function processRetryQueue(ingestUrl, mcpKey) {
   let files;
   try {
     ensureRetryDirs();
-    files = fs.readdirSync(RETRY_QUEUE_DIR).filter((f) => f.endsWith(".json"));
+    files = fs.readdirSync(RETRY_QUEUE_DIR).filter(f => f.endsWith(".json"));
   } catch {
     return;
   }
@@ -221,15 +249,33 @@ async function processRetryQueue(ingestUrl, mcpKey) {
   if (files.length === 0) return;
 
   files.sort();
-  const batch = files.slice(0, RETRY_BATCH_SIZE);
+  // Filenames start with the epoch-ms time they were queued.
+  const batch = files
+    .filter(f => !(Date.now() - parseInt(f, 10) < RETRY_MIN_AGE_MS))
+    .slice(0, RETRY_BATCH_SIZE);
 
   for (const file of batch) {
-    const filePath = path.join(RETRY_QUEUE_DIR, file);
+    // Never start a retry that the hard timeout could cut off.
+    if (Date.now() - STARTED_AT + FETCH_TIMEOUT_MS + 1000 > HARD_TIMEOUT_MS) return;
+    // Claim the entry by renaming it with a new timestamp. Only one hook can
+    // win the rename, and the new age keeps others away while we send. If we
+    // are killed, the entry is still queued and becomes eligible again later.
+    // Keeping the original name (unique in this folder) rules out collisions.
+    // Drop earlier claims' prefixes first, so the name can't outgrow the
+    // filesystem's limit and strand the entry.
+    const original = file.replace(/^(?:\d{13}-\d+-)+(?=\d{13}-)/, "");
+    const claimed = `${Date.now()}-${process.pid}-${original}`;
+    const filePath = path.join(RETRY_QUEUE_DIR, claimed);
+    try {
+      fs.renameSync(path.join(RETRY_QUEUE_DIR, file), filePath);
+    } catch {
+      continue; // another hook took it
+    }
     let entry;
     try {
       entry = JSON.parse(fs.readFileSync(filePath, "utf8"));
     } catch {
-      fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, file));
+      fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, claimed));
       continue;
     }
 
@@ -242,60 +288,90 @@ async function processRetryQueue(ingestUrl, mcpKey) {
           source_label: entry.source_label,
           source_type: entry.source_type,
           auto_execute: entry.auto_execute ?? true,
+          // Forward the same import_key the main POST used, so a retry that
+          // races with a belated success from the original request is
+          // de-duped by the ingest endpoint instead of creating a second
+          // thought. Entries written before this field existed simply omit it.
           ...(entry.import_key ? { import_key: entry.import_key } : {}),
         }),
       });
 
       if (response.ok) {
-        fs.unlinkSync(filePath);
+        fs.rmSync(filePath, { force: true });
       } else if (isRetryableStatus(response.status)) {
         throw new Error(`HTTP ${response.status}`);
       } else {
+        // 4xx = permanent. Move to dead/ without burning remaining attempts.
         entry.attempt_count = (entry.attempt_count || 1) + 1;
         entry.error = `HTTP ${response.status} (permanent)`;
-        fs.writeFileSync(filePath, JSON.stringify(entry, null, 2));
-        fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, file));
+        writeJsonAtomic(filePath, entry);
+        fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, claimed));
       }
     } catch (err) {
       entry.attempt_count = (entry.attempt_count || 1) + 1;
       entry.error = String(err);
 
       if (entry.attempt_count >= RETRY_MAX_ATTEMPTS) {
-        fs.writeFileSync(filePath, JSON.stringify(entry, null, 2));
-        fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, file));
+        writeJsonAtomic(filePath, entry);
+        fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, claimed));
       } else {
-        fs.writeFileSync(filePath, JSON.stringify(entry, null, 2));
+        writeJsonAtomic(filePath, entry);
       }
     }
   }
 }
 
-function resolveEnv(cwd) {
-  const envPaths = [
-    path.join(GROK_HOME, ".env.local"),
-    cwd ? path.join(cwd, ".env.local") : null,
-  ].filter(Boolean);
-
-  let merged = {};
-  for (const envPath of envPaths) {
-    merged = { ...merged, ...loadEnv(envPath) };
-  }
-
+// Read credentials only from GROK_HOME or the process environment. A
+// repository's own .env.local must never be able to change SUPABASE_URL and
+// so receive the access key and the transcript.
+function ingestTarget() {
+  const env = loadEnv(path.join(GROK_HOME, ".env.local"));
+  const supabaseUrl = env.SUPABASE_URL || process.env.SUPABASE_URL;
   return {
-    supabaseUrl: merged.SUPABASE_URL || process.env.SUPABASE_URL,
-    mcpKey: merged.MCP_ACCESS_KEY || process.env.MCP_ACCESS_KEY,
+    ingestUrl: supabaseUrl ? `${supabaseUrl}/functions/v1/open-brain-rest/ingest` : null,
+    mcpKey: env.MCP_ACCESS_KEY || process.env.MCP_ACCESS_KEY,
   };
+}
+
+// Start the worker in its own session, so ending Grok or closing the
+// terminal can't stop it. Resolves false if it could not be started.
+function startWorker(input) {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), WORKER_FLAG], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        env: { ...process.env, OB_CAPTURE_INPUT: JSON.stringify(input) },
+      });
+      child.once("spawn", () => { child.unref(); resolve(true); });
+      child.once("error", () => resolve(false));
+    } catch {
+      resolve(false);
+    }
+  });
 }
 
 async function main() {
   let input;
   try {
-    const chunks = [];
-    for await (const chunk of process.stdin) chunks.push(chunk);
-    input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (IS_WORKER) {
+      input = JSON.parse(process.env.OB_CAPTURE_INPUT);
+    } else {
+      const chunks = [];
+      for await (const chunk of process.stdin) chunks.push(chunk);
+      input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    }
   } catch (err) {
-    appendLog("unknown", "unknown", 0, `error:stdin_parse:${err.message}`);
+    appendLog("unknown", "unknown", 0, `error:input_parse:${err.message}`);
     process.exit(0);
+  }
+
+  if (!IS_WORKER) {
+    if (await startWorker(input)) process.exit(0);
+    // Otherwise carry on here, but only queue the session: sending could hold
+    // up Grok's exit. A later session end sends it.
+    appendLog(input?.sessionId || input?.session_id || "unknown", "unknown", 0, "error:worker_not_started");
   }
 
   const sessionId =
@@ -326,20 +402,20 @@ async function main() {
 
   if (parsed.userTurns < MIN_USER_TURNS) {
     appendLog(parsed.sessionId, projectName, parsed.userTurns, "skipped:too_short");
+    // Short sessions are the common case, so let them drain the queue too.
+    const { ingestUrl, mcpKey } = ingestTarget();
+    if (IS_WORKER && ingestUrl && mcpKey) await processRetryQueue(ingestUrl, mcpKey);
     process.exit(0);
   }
 
   const formattedText = formatTranscript(parsed, projectName);
   const importKey = buildImportKey(parsed.sessionId, formattedText);
 
-  const { supabaseUrl, mcpKey } = resolveEnv(cwd);
-  if (!supabaseUrl || !mcpKey) {
+  const { ingestUrl, mcpKey } = ingestTarget();
+  if (!ingestUrl || !mcpKey) {
     appendLog(parsed.sessionId, projectName, parsed.userTurns, "error:missing_env");
     process.exit(0);
   }
-
-  const ingestUrl = `${supabaseUrl}/functions/v1/open-brain-rest/ingest`;
-  await processRetryQueue(ingestUrl, mcpKey);
 
   const payload = {
     text: formattedText,
@@ -349,6 +425,15 @@ async function main() {
     import_key: importKey,
   };
 
+  // Queue first, so a hook killed mid-request never loses the session.
+  const queued = saveToRetryQueue(payload, "in flight", parsed.sessionId);
+  if (!IS_WORKER) {
+    appendLog(parsed.sessionId, projectName, parsed.userTurns,
+      queued ? "queued:worker_not_started" : "error:not_queued");
+    process.exit(0);
+  }
+  const dequeue = () => { if (queued) fs.rmSync(queued, { force: true }); };
+
   try {
     const response = await fetchWithTimeout(ingestUrl, {
       method: "POST",
@@ -357,43 +442,33 @@ async function main() {
     });
 
     if (response.ok) {
+      dequeue();
       const result = await response.json().catch(() => ({}));
-      appendLog(
-        parsed.sessionId,
-        projectName,
-        parsed.userTurns,
-        `captured:job_${result?.job_id ?? "unknown"}`
-      );
+      appendLog(parsed.sessionId, projectName, parsed.userTurns,
+        `captured:job_${result?.job_id ?? "unknown"}`);
     } else if (isRetryableStatus(response.status)) {
       const body = await response.text().catch(() => "");
-      appendLog(
-        parsed.sessionId,
-        projectName,
-        parsed.userTurns,
-        `error:http_${response.status}:${body.slice(0, 100)}`
-      );
-      saveToRetryQueue(payload, `HTTP ${response.status}`, parsed.sessionId);
+      appendLog(parsed.sessionId, projectName, parsed.userTurns,
+        `error:http_${response.status}:${body.slice(0, 100)}`);
     } else {
+      // 4xx = permanent client error. Do not retry — log and drop.
+      dequeue();
       const body = await response.text().catch(() => "");
-      appendLog(
-        parsed.sessionId,
-        projectName,
-        parsed.userTurns,
-        `error:http_${response.status}:permanent:${body.slice(0, 100)}`
-      );
+      appendLog(parsed.sessionId, projectName, parsed.userTurns,
+        `error:http_${response.status}:permanent:${body.slice(0, 100)}`);
     }
   } catch (err) {
-    const isAbort = err?.name === "AbortError";
+    const isAbort = err?.name === "TimeoutError" || err?.name === "AbortError";
+    // A timeout is normal: the server usually finishes after we stop waiting.
+    // The queued copy is resent later and the server ignores identical text.
     const disposition = isAbort
-      ? `error:fetch:timeout_${FETCH_TIMEOUT_MS}ms`
+      ? `queued:unconfirmed_after_${FETCH_TIMEOUT_MS}ms`
       : `error:fetch:${err.message}`;
     appendLog(parsed.sessionId, projectName, parsed.userTurns, disposition);
-    saveToRetryQueue(
-      payload,
-      isAbort ? `timeout ${FETCH_TIMEOUT_MS}ms` : err.message,
-      parsed.sessionId
-    );
   }
+
+  // Use any time left to resend older queued captures
+  await processRetryQueue(ingestUrl, mcpKey);
 
   process.exit(0);
 }

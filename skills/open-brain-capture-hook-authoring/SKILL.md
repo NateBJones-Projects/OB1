@@ -69,6 +69,8 @@ actual transcript file — do not trust a reference script's assumed format.
 
 **Grok — `chat_history.jsonl`**
 - Has a native `SessionEnd` event (unlike Codex). Parse `chat_history.jsonl`.
+- Grok's exit waits at most 10 seconds for `SessionEnd` hooks, but ingest can take
+  10-30. Start a detached worker and exit, and queue the payload before sending it.
 - Do not fall back to `CLAUDE_PROJECT_DIR` for cwd in a Grok script — it is a
   Claude Code var and won't be set.
 
@@ -122,6 +124,5 @@ captured HTTP 200 once truncated to <24k chars.
 - OB1 repo: `skills/auto-capture-claude-code/session-end-capture.mjs`
   (Claude Code reference), `skills/auto-capture-codex/capture-codex-session.mjs`,
   `skills/auto-capture-grok/session-end-capture-grok.mjs`.
-- PRs #388 (parser + size guard), #389 (Codex adapter), #390 (Grok adapter).
 - Companion Open Brain memories: `open-brain-multi-agent-capture`,
   `open-brain-ingest-gotchas`.

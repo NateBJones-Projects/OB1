@@ -109,6 +109,8 @@ You want `disposition=captured:thought_...`. Other outcomes:
 | `OB_CAPTURE_MIN_USER_TURNS` | `3` | Minimum user turns before capturing |
 | `OB_CAPTURE_DEBOUNCE_MS` | `120000` | Delay before the deferred capture fires |
 | `OB_CAPTURE_MAX_CHARS` | `24000` | Payload size cap (embedding token limit) |
+| `FETCH_TIMEOUT_MS` | `45000` in the deferred worker, `10000` otherwise | Ingest request timeout |
+| `OB_CAPTURE_HARD_TIMEOUT_MS` | `190000` in the deferred worker, `25000` otherwise | Process lifetime guard. The worker adds the debounce delay to it |
 | `OB_CAPTURE_SYNC` | unset | Set to `1` to capture synchronously (testing) |
 
 ## Notes
