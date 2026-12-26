@@ -23,24 +23,24 @@ const MIN_USER_TURNS = Number(process.env.OB_CAPTURE_MIN_USER_TURNS || 3);
 // limit). Long sessions exceed it and the endpoint returns HTTP 500. Cap the
 // payload well under the limit (~24k chars ≈ ~6k tokens) with margin for the
 // denser token ratio of code/JSON transcripts.
-const MAX_INGEST_CHARS = Number(process.env.OB_CAPTURE_MAX_CHARS || 24000);
-const DEFAULT_DEBOUNCE_MS = 120000;
-const DEBOUNCE_MS = Number(process.env.OB_CAPTURE_DEBOUNCE_MS ?? DEFAULT_DEBOUNCE_MS);
+const envMaxChars = Number(process.env.OB_CAPTURE_MAX_CHARS);
+const MAX_INGEST_CHARS = envMaxChars >= 1000 && Number.isFinite(envMaxChars) ? envMaxChars : 24000;
+// The wrappers Codex puts around context it generates.
+const GENERATED_CONTEXT = /^\s*(?:<(environment_context|user_shell_command|turn_aborted|subagent_notification|codex_internal_context|goal_context|skill|hook_prompt|recommended_plugins)\b[\s\S]*<\/\1>|# AGENTS\.md instructions[\s\S]*<\/INSTRUCTIONS>)\s*$/;
+const IS_WORKER = process.argv[2] === "--worker";
+const STARTED_AT = Date.now();
+// The worker runs outside Codex's hook limit; ingest can take 10-30s.
+const HARD_TIMEOUT_MS = IS_WORKER ? 5 * 60 * 1000 : 25000;
+const RETRY_MAX_ATTEMPTS = 5;
 const RETRY_BATCH_SIZE = 3;
-// The hook itself must finish within Codex's hook timeout. The --deferred worker
-// is outside that limit, and ingest can take 10-30s, so it gets a longer window.
-const IS_DEFERRED = process.argv[2] === "--deferred";
-const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || (IS_DEFERRED ? 45000 : 10000));
-// The worker sleeps DEBOUNCE_MS before it captures, so its hard timeout has to
-// cover that sleep plus the network work (a batch of retries and its own post),
-// or it is killed before it posts.
-const BASE_HARD_TIMEOUT_MS = Number(
-  process.env.OB_CAPTURE_HARD_TIMEOUT_MS
-    || (IS_DEFERRED ? (RETRY_BATCH_SIZE + 1) * FETCH_TIMEOUT_MS + 10000 : 25000),
-);
-// Leave fresh queue entries alone: another worker may be sending them.
-const RETRY_MIN_AGE_MS = Math.max(120000, 2 * FETCH_TIMEOUT_MS);
-const HARD_TIMEOUT_MS = IS_DEFERRED ? DEBOUNCE_MS + BASE_HARD_TIMEOUT_MS : BASE_HARD_TIMEOUT_MS;
+// Must stay above the fetch timeout, so no other worker resends an entry whose
+// request is still open. The environment variable can only shorten the fetch.
+const RETRY_MIN_AGE_MS = 2 * 60 * 1000;
+const MAX_FETCH_TIMEOUT_MS = 90000;
+const envFetchTimeout = Number(process.env.FETCH_TIMEOUT_MS);
+const FETCH_TIMEOUT_MS = envFetchTimeout >= 1
+  ? Math.min(Math.floor(envFetchTimeout), MAX_FETCH_TIMEOUT_MS)
+  : MAX_FETCH_TIMEOUT_MS;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) {
   setTimeout(() => {
@@ -49,15 +49,70 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) {
   }, HARD_TIMEOUT_MS).unref();
 
   main().catch((error) => {
-    appendLog("unknown", "unknown", 0, `error:main:${messageOf(error)}`);
+    appendLog("unknown", "unknown", 0, `error:main:${error?.name || "unknown"}`);
     process.exit(0);
   });
 }
 
+function textParts(content) {
+  if (!Array.isArray(content)) return { text: "", unsupported: true };
+  const parts = [];
+  let unsupported = false;
+  for (const item of content) {
+    if (item && ["input_text", "output_text", "text"].includes(item.type) && typeof item.text === "string") {
+      parts.push(item.text);
+    } else {
+      unsupported = true;
+    }
+  }
+  return { text: parts.join("\n"), unsupported };
+}
+
+// Codex also stores context it generates (AGENTS.md, environment details, shell
+// output) as user messages. Newer versions label each content item; for older
+// ones, match the wrappers Codex puts around that text.
+function withoutGeneratedContext(payload) {
+  const content = Array.isArray(payload.content) ? payload.content : [];
+  const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
+  const labeled = Array.isArray(kinds) && kinds.length === content.length;
+  return content.filter((item, i) => {
+    const kind = labeled ? String(kinds[i] || "unknown") : "unknown";
+    return kind === "unknown" ? !GENERATED_CONTEXT.test(item?.text || "") : kind.startsWith("user.");
+  });
+}
+
+// JSON escaping hides secrets from the patterns: a key after \n or before \" no
+// longer looks like one. Screen the text with and without the escapes.
+function toolSensitivityReason(payload) {
+  const json = JSON.stringify(payload);
+  // Take each run of backslashes whole and collapse blank runs, so that neither
+  // makes screening slow enough to miss the hook limit.
+  const unescaped = json
+    .replace(/\\+([^\\]?)/g, (run, next) => (next && "nrt".includes(next) ? " " : /["']/.test(next) ? next : run))
+    .replace(/\s{2,}/g, " ");
+  return sensitivityReason(json, "tool") || sensitivityReason(unescaped, "tool");
+}
+
+// This is a fail-closed guard for automatic external ingestion, not a secret
+// sanitizer. Never log matching text or the value that triggered a match.
+export function sensitivityReason(text, source = "message") {
+  const value = String(text || "");
+  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(value)) return "private_key";
+  if (/\botpauth:\/\//i.test(value)) return "otp_seed";
+  if (/\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|tskey-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/.test(value)) return "token_pattern";
+  if (/[?&](?:key|token|access_token|api_key)=[A-Za-z0-9_-]{24,}/i.test(value)) return "credential_url";
+  if (/(?:\b(?:password|passphrase|api[_ -]?key|access[_ -]?token|client[_ -]?secret|bot[_ -]?token|authorization|bearer)\b|\b[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b)\s*["']?\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{16,}/i.test(value)) return "credential_assignment";
+  if (source === "tool" && /\bbitwarden\b/i.test(value) && /\b(?:password|secret|vault|secure note|token)\b/i.test(value)) return "password_manager_output";
+  return "";
+}
+
 export function parseCodexRollout(transcriptPath) {
   const raw = fs.readFileSync(transcriptPath, "utf8");
-  const turns = [];
+  const legacyTurns = [];
+  const currentTurns = [];
   let sessionMeta = {};
+  let restrictedReason = "";
+  let unsupportedUserContent = false;
 
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue;
@@ -74,27 +129,51 @@ export function parseCodexRollout(transcriptPath) {
       continue;
     }
 
-    if (record.type !== "event_msg") continue;
     const payload = record.payload || {};
-
-    if (payload.type === "user_message" && payload.message) {
-      turns.push({
-        role: "user",
-        content: String(payload.message),
-        timestamp: record.timestamp || "",
-      });
+    if (record.type === "response_item") {
+      if (payload.type === "message" && ["user", "assistant"].includes(payload.role)) {
+        const { text, unsupported } = textParts(payload.content);
+        if (payload.role === "user" && unsupported) unsupportedUserContent = true;
+        restrictedReason ||= sensitivityReason(text);
+        const spoken = payload.role === "user" ? textParts(withoutGeneratedContext(payload)).text : text;
+        if (spoken && (payload.role === "user" || !payload.phase || ["final", "final_answer"].includes(payload.phase))) {
+          currentTurns.push({ role: payload.role, content: spoken, timestamp: record.timestamp || "" });
+        }
+      } else if (payload.type !== "message" && payload.type !== "reasoning") {
+        // Browser/native UI output can contain unlabeled credentials. A
+        // computer-use session is never eligible for ambient text ingestion.
+        if (["function_call", "custom_tool_call"].includes(payload.type)
+          && (/cua/i.test(String(payload.name || ""))
+            || /\bcua\.|mcp__cua_repl|nodeRepl\.emitImage/.test(String(payload.arguments || payload.input || "")))) {
+          restrictedReason ||= "computer_use_session";
+        }
+        restrictedReason ||= toolSensitivityReason(payload);
+      }
+      continue;
     }
 
-    if (payload.type === "agent_message" && payload.message) {
-      turns.push({
-        role: "assistant",
-        phase: payload.phase || "",
-        content: String(payload.message),
-        timestamp: record.timestamp || "",
-      });
+    if (record.type !== "event_msg") continue;
+    if (payload.type === "user_message" && (payload.images?.length || payload.local_images?.length)) {
+      unsupportedUserContent = true;
+    }
+    if (payload.type === "user_message" && payload.message) {
+      const content = String(payload.message);
+      restrictedReason ||= sensitivityReason(content);
+      legacyTurns.push({ role: "user", content, timestamp: record.timestamp || "" });
+    } else if (payload.type === "agent_message" && payload.message) {
+      const content = String(payload.message);
+      restrictedReason ||= sensitivityReason(content);
+      if (!payload.phase || ["final", "final_answer"].includes(payload.phase)) {
+        legacyTurns.push({ role: "assistant", content, timestamp: record.timestamp || "" });
+      }
+    } else if (!["token_count", "item_completed", "task_started", "task_complete"].includes(payload.type)) {
+      restrictedReason ||= toolSensitivityReason(payload);
     }
   }
 
+  // Some Codex versions emit both formats for the same message. Prefer the
+  // newer response_item stream rather than ingesting duplicate turns.
+  const turns = currentTurns.length ? currentTurns : legacyTurns;
   const sessionId = String(sessionMeta.session_id || sessionMeta.id || "unknown");
   const cwd = String(sessionMeta.cwd || "");
   const createdAt = String(sessionMeta.timestamp || "");
@@ -110,6 +189,8 @@ export function parseCodexRollout(transcriptPath) {
     cliVersion: sessionMeta.cli_version || "",
     turns,
     userTurns,
+    restrictedReason,
+    unsupportedUserContent,
   };
 }
 
@@ -153,185 +234,285 @@ function truncateMiddle(text, budget) {
 }
 
 async function main() {
-  if (process.argv[2] === "--deferred") {
-    await runDeferred(process.argv[3], process.argv[4]);
+  if (IS_WORKER) {
+    await runWorker(process.argv[3]);
     return;
   }
 
   const input = await readStdinJson();
-  if (input.hook_event_name && input.hook_event_name !== "Stop") {
+  if (input.hook_event_name !== "SessionEnd") {
     appendLog(input.session_id || "unknown", projectNameFromCwd(input.cwd), 0, `skipped:event_${input.hook_event_name}`);
     return;
   }
+  const queuedFile = queueSession(input);
 
+  // Every session end retries what earlier workers could not send.
+  if ((queuedFile || dueEntries().length) && !(await startWorker(queuedFile))) {
+    appendLog(input.session_id || "unknown", projectNameFromCwd(input.cwd), 0, "error:worker_not_started");
+  }
+}
+
+// Screen the session and save it to the queue. Returns the queue file name, or
+// "" if there is nothing to send.
+function queueSession(input) {
   const transcriptPath = resolveTranscriptPath(input);
   if (!transcriptPath || !fs.existsSync(transcriptPath)) {
     appendLog(input.session_id || "unknown", projectNameFromCwd(input.cwd), 0, "skipped:no_transcript");
-    return;
+    return "";
   }
 
   const parsed = parseCodexRollout(transcriptPath);
   const sessionId = input.session_id || parsed.sessionId;
-  const turnId = input.turn_id || "unknown";
   const projectName = projectNameFromCwd(input.cwd || parsed.cwd);
 
-  if (parsed.userTurns < MIN_USER_TURNS) {
-    appendLog(sessionId, projectName, parsed.userTurns, "skipped:too_short");
-    return;
+  const reason = rejectReason(parsed, sessionId);
+  if (reason) {
+    appendLog(sessionId, projectName, parsed.userTurns, `skipped:${reason}`);
+    return "";
   }
 
-  const state = readSessionState(sessionId);
-  if (state?.captured_at) {
+  if (readSessionState(sessionId)?.captured_at) {
     appendLog(sessionId, projectName, parsed.userTurns, "skipped:already_captured");
-    return;
+    return "";
   }
 
   writeSessionState(sessionId, {
     session_id: sessionId,
-    turn_id: turnId,
+    turn_id: "session_end",
     transcript_path: transcriptPath,
     cwd: input.cwd || parsed.cwd || "",
     project_name: projectName,
     updated_at: new Date().toISOString(),
   });
 
-  if (DEBOUNCE_MS <= 0 || process.env.OB_CAPTURE_SYNC === "1") {
-    await captureIfCurrent(sessionId, turnId);
-    return;
-  }
-
-  spawn(process.execPath, [SCRIPT_PATH, "--deferred", sessionId, turnId], {
-    cwd: input.cwd || parsed.cwd || CAPTURE_ROOT,
-    env: { ...process.env, OB_CAPTURE_ROOT: CAPTURE_ROOT },
-    detached: true,
-    stdio: "ignore",
-  }).unref();
-
-  appendLog(sessionId, projectName, parsed.userTurns, `scheduled:delay_${DEBOUNCE_MS}ms`);
+  // Queue before starting the worker, so a worker that dies loses nothing. The
+  // entry points to the transcript instead of holding a copy of its text.
+  ensureDirs();
+  const file = `${Date.now()}-${safeName(sessionId)}.json`;
+  writeEntry(path.join(RETRY_QUEUE_DIR, file), {
+    session_id: sessionId,
+    project_name: projectName,
+    transcript_path: transcriptPath,
+    queued_at: new Date().toISOString(),
+    attempt_count: 0,
+  });
+  appendLog(sessionId, projectName, parsed.userTurns, "scheduled:session_end");
+  return file;
 }
 
-async function runDeferred(sessionId, turnId) {
-  if (!sessionId || !turnId) return;
-  if (DEBOUNCE_MS > 0) await sleep(DEBOUNCE_MS);
-  await captureIfCurrent(sessionId, turnId);
+function rejectReason(parsed, sessionId) {
+  if (parsed.restrictedReason) return parsed.restrictedReason;
+  if (parsed.unsupportedUserContent) return "unsupported_user_content";
+  if (parsed.sessionId !== sessionId) return "transcript_changed";
+  if (parsed.userTurns < MIN_USER_TURNS) return "too_short";
+  return "";
 }
 
-async function captureIfCurrent(sessionId, turnId) {
-  const state = readSessionState(sessionId);
-  if (!state) return;
-  if (state.captured_at) {
-    appendLog(sessionId, state.project_name || "unknown", 0, "skipped:already_captured");
-    return;
-  }
-  if (state.turn_id !== turnId) {
-    appendLog(sessionId, state.project_name || "unknown", 0, "skipped:superseded");
-    return;
-  }
-
-  const parsed = parseCodexRollout(state.transcript_path);
-  const projectName = state.project_name || projectNameFromCwd(state.cwd || parsed.cwd);
-
-  if (parsed.userTurns < MIN_USER_TURNS) {
-    appendLog(sessionId, projectName, parsed.userTurns, "skipped:too_short");
-    return;
-  }
-
-  const env = loadEnv();
-  const supabaseUrl = env.SUPABASE_URL || process.env.SUPABASE_URL;
-  const mcpKey = env.MCP_ACCESS_KEY || process.env.MCP_ACCESS_KEY;
-  if (!supabaseUrl || !mcpKey) {
-    appendLog(sessionId, projectName, parsed.userTurns, "error:missing_env");
-    return;
-  }
-
-  const payload = {
+function buildPayload(parsed, projectName, sessionId) {
+  return {
     text: formatTranscript(parsed, projectName),
     source_label: `codex:${projectName}`,
     source_type: "codex_ambient",
     auto_execute: true,
     import_key: `codex:${sessionId}`,
   };
+}
 
+// SessionEnd has a 3-second hook limit, so a detached worker does the sending.
+// It runs from CAPTURE_ROOT because the session's folder may already be gone.
+function startWorker(queuedFile) {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(process.execPath, [SCRIPT_PATH, "--worker", queuedFile], {
+        cwd: CAPTURE_ROOT,
+        env: { ...process.env, OB_CAPTURE_ROOT: CAPTURE_ROOT },
+        detached: true,
+        stdio: "ignore",
+      });
+      child.once("spawn", () => { child.unref(); resolve(true); });
+      child.once("error", () => resolve(false));
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+// Entries old enough that no other worker can still be sending them.
+function dueEntries() {
   try {
-    const result = await postIngest(supabaseUrl, mcpKey, payload);
-    const thoughtId = result?.thought_id || result?.id || result?.thought?.id || "unknown";
-    writeSessionState(sessionId, {
-      ...state,
-      captured_at: new Date().toISOString(),
-      captured_turn_id: turnId,
-      thought_id: thoughtId,
-      user_turns: parsed.userTurns,
+    return fs.readdirSync(RETRY_QUEUE_DIR)
+      .filter((file) => file.endsWith(".json") && !(Date.now() - parseInt(file, 10) < RETRY_MIN_AGE_MS))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+// Send this session first, then a few older entries. The start, sending and
+// exit lines show where a worker stopped if it is killed.
+async function runWorker(queuedFile) {
+  const label = `worker_${process.pid}`;
+  appendLog(label, "worker", 0, "worker:started");
+  process.on("exit", (code) => appendLog(label, "worker", 0, `worker:exit_${code}`));
+  for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      appendLog(label, "worker", 0, `worker:${signal}`);
+      process.exit(1);
     });
-    appendLog(sessionId, projectName, parsed.userTurns, `captured:thought_${thoughtId}`);
-  } catch (error) {
-    appendLog(sessionId, projectName, parsed.userTurns, `error:fetch:${messageOf(error)}`);
-    saveToRetryQueue(payload, error, sessionId);
   }
 
-  // Last, so slow retries never delay this capture past a newer turn.
-  await processRetryQueue(supabaseUrl, mcpKey);
+  const env = loadEnv();
+  const supabaseUrl = env.SUPABASE_URL || process.env.SUPABASE_URL;
+  const mcpKey = env.MCP_ACCESS_KEY || process.env.MCP_ACCESS_KEY;
+  if (!supabaseUrl || !mcpKey) {
+    appendLog(label, "worker", 0, "error:missing_env");
+    return;
+  }
+
+  const files = [...(queuedFile ? [queuedFile] : []), ...dueEntries().slice(0, RETRY_BATCH_SIZE)];
+  for (const file of files) {
+    if (outOfTime()) return;
+    await sendEntry(file, supabaseUrl, mcpKey);
+  }
+}
+
+// Never start a send that the hard timeout could cut off.
+function outOfTime() {
+  return Date.now() - STARTED_AT + FETCH_TIMEOUT_MS + 1000 > HARD_TIMEOUT_MS;
+}
+
+async function sendEntry(file, supabaseUrl, mcpKey) {
+  // Claim the entry by renaming it with a new timestamp: only one worker can
+  // win, and if it is killed the entry becomes due again later. Earlier claims'
+  // prefixes are dropped so the name can't outgrow the filesystem's limit.
+  const original = file.replace(/^(?:\d{13}-\d+-)+(?=\d{13}-)/, "");
+  const claimed = `${Date.now()}-${process.pid}-${original}`;
+  const filePath = path.join(RETRY_QUEUE_DIR, claimed);
+  try {
+    fs.renameSync(path.join(RETRY_QUEUE_DIR, file), filePath);
+  } catch {
+    return; // another worker took it
+  }
+  const drop = () => fs.rmSync(filePath, { force: true });
+  const bury = () => fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, claimed));
+  // Keep the entry for a later worker, up to RETRY_MAX_ATTEMPTS.
+  const failed = (step, error) => {
+    entry.attempt_count = Number(entry.attempt_count || 0) + 1;
+    entry.error = error?.name || "unknown";
+    writeEntry(filePath, entry);
+    if (entry.attempt_count >= RETRY_MAX_ATTEMPTS) bury();
+    // Log only fixed codes such as HTTP_500 or EPERM, never message text.
+    const code = [error?.message, error?.code, error?.cause?.code].find((value) => /^(?:HTTP_\d+|E[A-Z]{2,20}|UND_ERR_[A-Z_]+)$/.test(String(value || "")));
+    const detail = code || entry.error;
+    appendLog(sessionId, projectName, userTurns, `error:${step}:${detail}:attempt_${entry.attempt_count}`);
+  };
+
+  let entry;
+  try {
+    entry = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    bury();
+    appendLog("unknown", "unknown", 0, "error:unreadable_queue_entry");
+    return;
+  }
+
+  const sessionId = entry?.session_id || "unknown";
+  const projectName = entry?.project_name || "unknown";
+  let userTurns = 0;
+
+  // Without a session and transcript, the entry can't be screened again.
+  if (!entry?.session_id || !entry.transcript_path) {
+    bury();
+    appendLog(sessionId, projectName, 0, "skipped:invalid_queue_entry");
+    return;
+  }
+  // Only a confirmed missing file counts as missing. After any other error the
+  // entry stays queued.
+  let state = null;
+  try {
+    state = JSON.parse(fs.readFileSync(statePath(sessionId), "utf8"));
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      failed("state", error);
+      return;
+    }
+  }
+  if (state?.captured_at) {
+    drop();
+    appendLog(sessionId, projectName, 0, "skipped:already_captured");
+    return;
+  }
+
+  // Re-read the transcript and reject newly sensitive content before POST. A
+  // session that can no longer be checked is never sent.
+  let parsed;
+  try {
+    parsed = parseCodexRollout(entry.transcript_path);
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      failed("read", error);
+      return;
+    }
+  }
+  if (!parsed) {
+    drop();
+    appendLog(sessionId, projectName, 0, "skipped:transcript_gone");
+    return;
+  }
+  userTurns = parsed.userTurns;
+  const payload = buildPayload(parsed, projectName, sessionId);
+  const reason = rejectReason(parsed, sessionId) || sensitivityReason(payload.text);
+  if (reason) {
+    drop();
+    appendLog(sessionId, projectName, userTurns, `skipped:${reason}`);
+    return;
+  }
+  if (outOfTime()) return;
+
+  appendLog(sessionId, projectName, userTurns, "sending");
+  try {
+    const result = await postIngest(supabaseUrl, mcpKey, payload);
+    // A gateway without ingestion jobs returns job_id 0 and the thought's ID.
+    const captureId = result?.job_id || result?.thought_id || result?.id || "unknown";
+    writeSessionState(sessionId, {
+      ...state,
+      session_id: sessionId,
+      captured_at: new Date().toISOString(),
+      captured_turn_id: "session_end",
+      thought_id: captureId,
+      user_turns: userTurns,
+    });
+    drop();
+    appendLog(sessionId, projectName, userTurns, `captured:${safeName(captureId)}`);
+  } catch (error) {
+    failed("fetch", error);
+  }
 }
 
 async function postIngest(supabaseUrl, mcpKey, payload) {
-  const response = await fetchWithTimeout(`${supabaseUrl.replace(/\/$/, "")}/functions/v1/open-brain-rest/ingest`, {
+  // The signal also covers reading the body, so a stalled response can't hold
+  // the worker past the timeout.
+  const response = await fetch(`${supabaseUrl.replace(/\/$/, "")}/functions/v1/open-brain-rest/ingest`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-brain-key": mcpKey },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`HTTP ${response.status}:${JSON.stringify(data).slice(0, 200)}`);
-  return data;
-}
-
-async function processRetryQueue(supabaseUrl, mcpKey) {
-  ensureDirs();
-  const files = fs.readdirSync(RETRY_QUEUE_DIR).filter((file) => file.endsWith(".json")).sort()
-    .filter((file) => !(Date.now() - parseInt(file, 10) < RETRY_MIN_AGE_MS))
-    .slice(0, RETRY_BATCH_SIZE);
-  for (const file of files) {
-    // Claim the entry by renaming it with a new timestamp: only one worker can
-    // win, and if it is killed the entry becomes eligible again later.
-    // Drop earlier claims' prefixes first, so the name can't outgrow the
-    // filesystem's limit and strand the entry.
-    const original = file.replace(/^(?:\d{13}-\d+-)+(?=\d{13}-)/, "");
-    const claimed = `${Date.now()}-${process.pid}-${original}`;
-    const filePath = path.join(RETRY_QUEUE_DIR, claimed);
-    try {
-      fs.renameSync(path.join(RETRY_QUEUE_DIR, file), filePath);
-    } catch {
-      continue; // another worker took it
-    }
-    let entry;
-    try {
-      entry = JSON.parse(fs.readFileSync(filePath, "utf8"));
-      await postIngest(supabaseUrl, mcpKey, entry.payload);
-      fs.unlinkSync(filePath);
-    } catch (error) {
-      entry = entry || {};
-      entry.attempt_count = Number(entry.attempt_count || 0) + 1;
-      entry.error = messageOf(error);
-      fs.writeFileSync(filePath, JSON.stringify(entry, null, 2));
-      if (entry.attempt_count >= 5) fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, claimed));
-    }
+  if (!response.ok) throw new Error(`HTTP_${response.status}`);
+  // A reply that isn't JSON still means success; one that never finishes doesn't.
+  const body = await response.text();
+  try {
+    return JSON.parse(body) || {};
+  } catch {
+    return {};
   }
 }
 
-function saveToRetryQueue(payload, error, sessionId) {
-  ensureDirs();
-  const safeSid = safeName(sessionId || "unknown");
-  const entry = {
-    payload,
-    failed_at: new Date().toISOString(),
-    error: messageOf(error),
-    attempt_count: 1,
-  };
-  fs.writeFileSync(path.join(RETRY_QUEUE_DIR, `${Date.now()}-${safeSid}.json`), JSON.stringify(entry, null, 2));
-}
-
-// The signal also covers reading the body, so a stalled response can't hold
-// the worker past the timeout.
-function fetchWithTimeout(url, opts) {
-  return fetch(url, { ...opts, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+// Write then rename, so a killed process never leaves a partial entry.
+function writeEntry(filePath, entry) {
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(entry, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, filePath);
 }
 
 async function readStdinJson() {
@@ -342,29 +523,17 @@ async function readStdinJson() {
 
 const CODEX_SESSIONS_DIR = path.join(os.homedir(), ".codex", "sessions");
 
-// Resolve the rollout transcript for this Stop invocation. Codex's Stop-hook
-// stdin was NOT reliably giving a usable transcript_path (observed:
-// session=unknown, turns=0 while a populated rollout existed), so we resolve
-// in preference order and only accept a path that parses as a real rollout:
-//   1. session_id — Codex rollout filenames embed the session_id, so this is
-//      the most reliable anchor and needs no file reads to match.
-//   2. paths Codex passes on stdin (transcript_path, then agent_transcript_path).
-//   3. newest rollout whose session_meta.cwd matches the hook's cwd.
-// Falls back to the raw transcript_path so behavior never regresses.
-function resolveTranscriptPath(input) {
+// A hook must never infer a different conversation from cwd alone. Use the
+// supplied path or an exact session-id filename match, and verify metadata.
+export function resolveTranscriptPath(input) {
+  if (input.transcript_path) {
+    const candidate = path.resolve(String(input.transcript_path));
+    if (isValidRollout(candidate, input)) return candidate;
+  }
   if (input.session_id) {
     const byId = findRolloutBySessionId(String(input.session_id));
-    if (byId) return byId;
+    if (byId && isValidRollout(byId, input)) return byId;
   }
-  for (const key of ["transcript_path", "agent_transcript_path"]) {
-    if (input[key]) {
-      const candidate = path.resolve(String(input[key]));
-      if (isValidRollout(candidate)) return candidate;
-    }
-  }
-  const byCwd = newestRolloutForCwd(input.cwd);
-  if (byCwd) return byCwd;
-  if (input.transcript_path) return path.resolve(String(input.transcript_path));
   return "";
 }
 
@@ -388,50 +557,21 @@ function listRolloutFiles() {
 }
 
 function findRolloutBySessionId(sessionId) {
-  const matches = listRolloutFiles().filter((file) => file.includes(sessionId));
+  const matches = listRolloutFiles().filter((file) => path.basename(file).endsWith(`-${sessionId}.jsonl`));
   if (!matches.length) return "";
   return matches.sort((a, b) => statMtime(b) - statMtime(a))[0];
 }
 
-function newestRolloutForCwd(cwd) {
-  const withMeta = listRolloutFiles()
-    .map((file) => ({ file, meta: rolloutSessionMeta(file) }))
-    .filter((entry) => entry.meta);
-  const matching = cwd ? withMeta.filter((entry) => entry.meta.cwd === cwd) : withMeta;
-  const pool = matching.length ? matching : withMeta;
-  if (!pool.length) return "";
-  return pool.sort((a, b) => statMtime(b.file) - statMtime(a.file))[0].file;
-}
-
-function isValidRollout(candidate) {
+function isValidRollout(candidate, input) {
   try {
     if (!fs.existsSync(candidate)) return false;
     const parsed = parseCodexRollout(candidate);
-    return parsed.turns.length > 0 || parsed.sessionId !== "unknown";
+    return parsed.sessionId !== "unknown"
+      && (!input.session_id || parsed.sessionId === String(input.session_id))
+      && (!input.cwd || !parsed.cwd || path.resolve(parsed.cwd) === path.resolve(String(input.cwd)));
   } catch {
     return false;
   }
-}
-
-// Read only the leading session_meta record without parsing the whole file.
-function rolloutSessionMeta(file) {
-  try {
-    const raw = fs.readFileSync(file, "utf8");
-    for (const line of raw.split("\n")) {
-      if (!line.trim()) continue;
-      let record;
-      try {
-        record = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (record.type === "session_meta") return record.payload || {};
-      return null; // session_meta is always first; bail once we pass it
-    }
-  } catch {
-    // unreadable file — ignore
-  }
-  return null;
 }
 
 function statMtime(file) {
@@ -458,7 +598,8 @@ function loadEnv() {
 function appendLog(sessionId, projectName, turns, disposition) {
   ensureDirs();
   const line = `${new Date().toISOString()} session=${sessionId || "unknown"} project=${projectName || "unknown"} turns=${turns || 0} disposition=${disposition}\n`;
-  fs.appendFileSync(LOG_PATH, line);
+  fs.appendFileSync(LOG_PATH, line, { mode: 0o600 });
+  fs.chmodSync(LOG_PATH, 0o600);
 }
 
 function readSessionState(sessionId) {
@@ -471,7 +612,9 @@ function readSessionState(sessionId) {
 
 function writeSessionState(sessionId, state) {
   ensureDirs();
-  fs.writeFileSync(statePath(sessionId), JSON.stringify(state, null, 2));
+  const file = statePath(sessionId);
+  fs.writeFileSync(file, JSON.stringify(state, null, 2), { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
 }
 
 function statePath(sessionId) {
@@ -479,10 +622,10 @@ function statePath(sessionId) {
 }
 
 function ensureDirs() {
-  fs.mkdirSync(LOG_DIR, { recursive: true });
-  fs.mkdirSync(STATE_DIR, { recursive: true });
-  fs.mkdirSync(RETRY_QUEUE_DIR, { recursive: true });
-  fs.mkdirSync(RETRY_DEAD_DIR, { recursive: true });
+  for (const dir of [LOG_DIR, path.dirname(STATE_DIR), STATE_DIR, path.dirname(RETRY_QUEUE_DIR), RETRY_QUEUE_DIR, RETRY_DEAD_DIR]) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(dir, 0o700);
+  }
 }
 
 function escapeThoughtContent(text) {
@@ -497,12 +640,4 @@ function projectNameFromCwd(cwd) {
 
 function safeName(value) {
   return String(value).replace(/[^a-zA-Z0-9_.-]/g, "_");
-}
-
-function messageOf(error) {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

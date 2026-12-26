@@ -17,7 +17,7 @@ Depends on the base protocol in [auto-capture](../../skills/auto-capture/) and t
 ## Supported Clients
 
 - Claude Code (JSONL transcripts)
-- Codex (rollout JSONL, no `SessionEnd` event)
+- Codex (rollout JSONL, `SessionEnd` since 0.145.0)
 - Grok (native `SessionEnd`, `chat_history.jsonl`)
 
 ## Prerequisites
@@ -57,10 +57,10 @@ JSONL. Parse the JSONL: Claude Code uses `type:user/assistant` with a `message`
 object; take only `text` content blocks; skip `tool_result`-only user lines and
 `isSidechain` (subagent) turns.
 
-**Issue: Codex `Stop` fires with `session=unknown, turns=0` but a rollout exists**
-Solution: Codex's stdin `transcript_path` is unreliable. Resolve the rollout by
+**Issue: The Codex hook logs `turns=0` but a rollout exists**
+Solution: Codex's stdin `transcript_path` can be missing. Resolve the rollout by
 the `session_id` embedded in the filename under `~/.codex/sessions`, and only
-accept a path that parses as a real rollout.
+accept a file whose `session_meta` matches the session.
 
 **Issue: `/ingest` returns HTTP 500 on long sessions**
 Solution: `/ingest` embeds with text-embedding-3-small (~8191-token limit). Cap

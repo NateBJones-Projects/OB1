@@ -30,7 +30,7 @@ captures nothing. This adapter parses the Grok `chat_history` format directly.
 
 ## How it works
 
-1. Unlike Codex, Grok has a **native `SessionEnd` event**, so the hook runs once,
+1. Grok has a **native `SessionEnd` event**, so the hook runs once,
    exactly when the session ends (`/quit`, `/exit`, or close) — no per-turn firing
    and no debounce needed.
 2. The hook locates the session's `chat_history.jsonl` (by `session_id` + `cwd`),

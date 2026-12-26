@@ -54,21 +54,21 @@ actual transcript file — do not trust a reference script's assumed format.
   **zero** turns against JSONL, so the hook always skips as too-short.
 
 **Codex — "rollout" JSONL** (`~/.codex/sessions/…rollout…`)
-- Codex has **no `SessionEnd` event.** Use the `Stop` hook + a ~120s debounce +
-  a per-session state file so it fires ~once per session, not once per turn.
-- Turns live in `event_msg` records with `payload.type` of `user_message` /
-  `agent_message`.
-- **stdin's `transcript_path` is unreliable** — observed `session=unknown,
-  turns=0` on real `Stop` fires while a fully populated rollout existed on disk.
-  Resolve the transcript in preference order and only accept a path that parses
-  as a real rollout:
-  1. `session_id` — Codex embeds it in the rollout **filename**, so it needs no
-     file reads to match. Most reliable anchor.
-  2. stdin `transcript_path`, then `agent_transcript_path`.
-  3. newest rollout in `~/.codex/sessions` as a last resort.
+- Has a native `SessionEnd` event since 0.145.0. Codex allows the hook 1 second by
+  default and at most 3, but ingest can take 10-30. Queue the session, start a
+  detached worker and exit.
+- Start the worker from a folder that always exists. The session's folder may be a
+  worktree that is already deleted, and then the spawn fails.
+- Turns live in `response_item` records (a `message` payload with a `user` or
+  `assistant` role) and, in older versions, in `event_msg` records with
+  `payload.type` of `user_message` / `agent_message`. Some versions write both for
+  the same message, so use one or the other.
+- **stdin's `transcript_path` can be missing.** Fall back to the `session_id`, which
+  Codex embeds in the rollout **filename**. Accept a file only if its `session_meta`
+  matches the session. Never take the newest rollout: it can be another session.
 
 **Grok — `chat_history.jsonl`**
-- Has a native `SessionEnd` event (unlike Codex). Parse `chat_history.jsonl`.
+- Has a native `SessionEnd` event. Parse `chat_history.jsonl`.
 - Grok's exit waits at most 10 seconds for `SessionEnd` hooks, but ingest can take
   10-30. Start a detached worker and exit, and queue the payload before sending it.
 - Do not fall back to `CLAUDE_PROJECT_DIR` for cwd in a Grok script — it is a
@@ -83,7 +83,16 @@ Long sessions exceed it and `/ingest` returns HTTP 500.
 - Truncate the **middle**, not the tail — preserve how the session opened and
   concluded, drop the middle with a marker (e.g. 60% head / 40% tail).
 
-### 3. Know the two ingest gotchas
+### 3. Screen for credentials, and queue before sending
+
+- Transcripts can contain keys and tokens, including in tool output. Check for them
+  before queuing and again before sending, and refuse the session on a match. Log
+  the reason, never the text. Pattern matching misses some secrets, so say so.
+- Queue the session before the request, and let a later session end retry it. A
+  detached worker can still be killed, for example when a tool removes the
+  session's worktree.
+
+### 4. Know the two ingest gotchas
 
 - **Oversized HTTP 500 still writes a row.** The endpoint upserts the row in
   **parallel** with the embedding call, so an embedding-failure 500 leaves an

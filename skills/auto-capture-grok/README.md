@@ -28,8 +28,8 @@ can take 10-30 seconds. The worker does the steps above and ends within 5 minute
 If the worker can't start, the hook only queues the session, and a later session
 end sends it.
 
-Grok has a **native `SessionEnd` event**, so — unlike the Codex adapter — the
-hook fires exactly once at session end, with no per-turn firing and no debounce.
+Grok has a **native `SessionEnd` event**, so the hook fires exactly once at session
+end, with no per-turn firing and no debounce.
 
 ## Why This Isn't the Claude Code Adapter
 
