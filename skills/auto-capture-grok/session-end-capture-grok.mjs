@@ -119,8 +119,11 @@ function extractGrokUserText(msg) {
 
   if (!text) return null;
 
-  const queryMatch = text.match(/<user_query>\s*([\s\S]*?)\s*<\/user_query>/i);
-  if (queryMatch) return queryMatch[1].trim() || null;
+  // Two plain searches: one pattern for both tags can run for minutes on odd text.
+  const open = text.search(/<user_query>/i);
+  const query = open < 0 ? "" : text.slice(open + "<user_query>".length);
+  const close = query.search(/<\/user_query>/i);
+  if (close >= 0) return query.slice(0, close).trim() || null;
 
   if (text.includes("<user_info>") || text.includes("<git_status>")) return null;
   if (text.startsWith("<system-reminder>")) return null;
@@ -342,7 +345,9 @@ function startWorker(input) {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
-        env: { ...process.env, OB_CAPTURE_INPUT: JSON.stringify(input) },
+        // Orca appears to kill detached workers carrying this mark when a session
+        // ends. Drop it so the send can finish; the worker has its own time limit.
+        env: { ...process.env, ORCA_PROVIDER_TREE: undefined, OB_CAPTURE_INPUT: JSON.stringify(input) },
       });
       child.once("spawn", () => { child.unref(); resolve(true); });
       child.once("error", () => resolve(false));

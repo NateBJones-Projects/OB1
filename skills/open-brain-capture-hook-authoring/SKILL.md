@@ -89,8 +89,9 @@ Long sessions exceed it and `/ingest` returns HTTP 500.
   before queuing and again before sending, and refuse the session on a match. Log
   the reason, never the text. Pattern matching misses some secrets, so say so.
 - Queue the session before the request, and let a later session end retry it. A
-  detached worker can still be killed, for example when a tool removes the
-  session's worktree.
+  detached worker can still be killed. Orca, for example, appears to kill every
+  process carrying its `ORCA_PROVIDER_TREE` variable when a session ends, so leave
+  that variable out of the worker's environment.
 
 ### 4. Know the two ingest gotchas
 

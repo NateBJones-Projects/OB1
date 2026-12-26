@@ -337,7 +337,9 @@ function startWorker(queuedFile) {
     try {
       const child = spawn(process.execPath, [SCRIPT_PATH, "--worker", queuedFile], {
         cwd: CAPTURE_ROOT,
-        env: { ...process.env, OB_CAPTURE_ROOT: CAPTURE_ROOT },
+        // Orca appears to kill detached workers carrying this mark when a session
+        // ends. Drop it so the send can finish; the worker has its own time limit.
+        env: { ...process.env, ORCA_PROVIDER_TREE: undefined, OB_CAPTURE_ROOT: CAPTURE_ROOT },
         detached: true,
         stdio: "ignore",
       });
