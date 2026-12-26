@@ -27,6 +27,14 @@ const envMaxChars = Number(process.env.OB_CAPTURE_MAX_CHARS);
 const MAX_INGEST_CHARS = envMaxChars >= 1000 && Number.isFinite(envMaxChars) ? envMaxChars : 24000;
 // The wrappers Codex puts around context it generates.
 const GENERATED_CONTEXT = /^\s*(?:<(environment_context|user_shell_command|turn_aborted|subagent_notification|codex_internal_context|goal_context|skill|hook_prompt|recommended_plugins)\b[\s\S]*<\/\1>|# AGENTS\.md instructions[\s\S]*<\/INSTRUCTIONS>)\s*$/;
+// Tokens recognizable by prefix. The last two are JSON Web Tokens: a cut-off one,
+// and a whole one, whose payload can be short and whose JSON can start with a blank.
+const TOKEN_PATTERNS = [
+  /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|tskey-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/,
+  /\b(?:github_pat_\w{20,}|glpat-[\w-]{20,}|sb_secret_[\w-]{20,}|sbp_\w{20,}|[rs]k_(?:live|test)_\w{16,}|AIza[\w-]{35})/,
+  /(?<!\w|[\w-]-)eyJ[\w-]{10,500}\.eyJ[\w-]{10,}/,
+  /(?<!\w|[\w-]-)e(?:y[JA]|w[o0k])[\w-]{10,500}\.e[\w-]{2,8000}\.[\w-]{20,}/,
+];
 const IS_WORKER = process.argv[2] === "--worker";
 const STARTED_AT = Date.now();
 // The worker runs outside Codex's hook limit; ingest can take 10-30s.
@@ -81,27 +89,31 @@ function withoutGeneratedContext(payload) {
   });
 }
 
-// JSON escaping hides secrets from the patterns: a key after \n or before \" no
-// longer looks like one. Screen the text with and without the escapes.
-function toolSensitivityReason(payload) {
-  const json = JSON.stringify(payload);
-  // Take each run of backslashes whole and collapse blank runs, so that neither
-  // makes screening slow enough to miss the hook limit.
-  const unescaped = json
-    .replace(/\\+([^\\]?)/g, (run, next) => (next && "nrt".includes(next) ? " " : /["']/.test(next) ? next : run))
-    .replace(/\s{2,}/g, " ");
-  return sensitivityReason(json, "tool") || sensitivityReason(unescaped, "tool");
-}
-
 // This is a fail-closed guard for automatic external ingestion, not a secret
 // sanitizer. Never log matching text or the value that triggered a match.
 export function sensitivityReason(text, source = "message") {
-  const value = String(text || "");
+  // JSON escaping hides secrets from the patterns: a key after \n or before \" no
+  // longer looks like one. Screen the text with and without those escapes. Take
+  // each run of backslashes whole and collapse blank runs, so that neither makes
+  // screening slow enough to miss the hook limit.
+  const raw = String(text || "").replace(/\s{2,}/g, " ");
+  const unescaped = raw
+    .replace(/\\+([^\\]?)/g, (run, next) => (next && "nrt".includes(next) ? " " : /["']/.test(next) ? next : run))
+    .replace(/\s{2,}/g, " ");
+  return matchSecret(raw, source) || (unescaped === raw ? "" : matchSecret(unescaped, source));
+}
+
+function matchSecret(value, source) {
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(value)) return "private_key";
   if (/\botpauth:\/\//i.test(value)) return "otp_seed";
-  if (/\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|tskey-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/.test(value)) return "token_pattern";
+  if (TOKEN_PATTERNS.some((pattern) => pattern.test(value))) return "token_pattern";
   if (/[?&](?:key|token|access_token|api_key)=[A-Za-z0-9_-]{24,}/i.test(value)) return "credential_url";
   if (/(?:\b(?:password|passphrase|api[_ -]?key|access[_ -]?token|client[_ -]?secret|bot[_ -]?token|authorization|bearer)\b|\b[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b)\s*["']?\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{16,}/i.test(value)) return "credential_assignment";
+  if (/\bauthorization\s*["'`]?\]?\s*[:=]\s*["'`]?(?:bearer|basic|token)\s+[\w./+=~-]{8,}/i.test(value)) return "credential_header";
+  // In prose, only a value with a digit counts.
+  if (/\b(?:bearer|basic)\s+(?=[a-z_./+=~-]{0,200}\d)[\w./+=~-]{16,}/i.test(value)) return "credential_header";
+  // Headers such as x-api-key. Skip code that reads the value, such as process.env.KEY.
+  if (/(?<!\w|[\w-]-)x-[a-z0-9-]{0,40}(?:token|key|secret|password)\s*["'`]?\]?\s*[:=]\s*["'`]?(?![a-z_$]+\.[a-z_$.]+(?![\w/+=~-]))[\w./+=~-]{16,}/i.test(value)) return "credential_header";
   if (source === "tool" && /\bbitwarden\b/i.test(value) && /\b(?:password|secret|vault|secure note|token)\b/i.test(value)) return "password_manager_output";
   return "";
 }
@@ -147,7 +159,7 @@ export function parseCodexRollout(transcriptPath) {
             || /\bcua\.|mcp__cua_repl|nodeRepl\.emitImage/.test(String(payload.arguments || payload.input || "")))) {
           restrictedReason ||= "computer_use_session";
         }
-        restrictedReason ||= toolSensitivityReason(payload);
+        restrictedReason ||= sensitivityReason(JSON.stringify(payload), "tool");
       }
       continue;
     }
@@ -167,7 +179,7 @@ export function parseCodexRollout(transcriptPath) {
         legacyTurns.push({ role: "assistant", content, timestamp: record.timestamp || "" });
       }
     } else if (!["token_count", "item_completed", "task_started", "task_complete"].includes(payload.type)) {
-      restrictedReason ||= toolSensitivityReason(payload);
+      restrictedReason ||= sensitivityReason(JSON.stringify(payload), "tool");
     }
   }
 

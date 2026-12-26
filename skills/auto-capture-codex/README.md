@@ -38,17 +38,20 @@ can create a duplicate.
 ## What Leaves Your Machine
 
 Your messages and the assistant's final messages go to your Open Brain, up to 24,000
-characters per session unless you raise `OB_CAPTURE_MAX_CHARS`. The `open-brain-rest` gateway in this repository
-stores that text as one thought and sends it to OpenRouter for an embedding and
-metadata. Tool calls, tool output and the context Codex generates (such as
+characters per session unless you raise `OB_CAPTURE_MAX_CHARS`. The `open-brain-rest`
+gateway in this repository stores that text as one thought and sends it to OpenRouter
+for an embedding and metadata. Tool calls, tool output and the context Codex generates (such as
 `AGENTS.md`) are not sent.
 
 ## Screening
 
 The hook refuses the whole session, and logs only the reason, if it finds:
 
-- A private key, a one-time-password seed, a token with a well-known prefix, a URL
-  with a key in it, or a value assigned to a name such as `password` or `API_KEY`
+- A private key or a one-time-password seed
+- A JSON Web Token, or a token with a known prefix (OpenAI, Anthropic, GitHub,
+  GitLab, Slack, Stripe, Google, AWS, Supabase and Tailscale)
+- An `Authorization` value, an `x-...-key` header, a URL with a key in it, or a value
+  assigned to a name such as `password` or `API_KEY`
 - Bitwarden output that mentions a password, secret, vault, secure note or token
 - Computer-use tool calls, or user messages with images or other non-text content
 
@@ -56,7 +59,8 @@ It checks messages, tool calls and tool output, not only the text that would be
 sent. Expect false positives, such as sessions that work on test keys.
 
 This is pattern matching, not a guarantee: a secret that matches no pattern is
-sent. Don't install the hook if your sessions must never leave your machine.
+sent. For example, a password or an `x-...-key` value under 16 characters is not
+caught. Don't install the hook if your sessions must never leave your machine.
 
 ## Why This Isn't the Claude Code Adapter
 
@@ -124,8 +128,8 @@ End a real Codex session with at least 3 user turns, wait a minute, then run:
 tail -5 ~/.codex/open-brain/logs/ambient-capture.log
 ```
 
-A successful capture logs `scheduled:session_end`, `worker:started`, `sending` and
-`captured:...`.
+Expected outcome: the log shows `scheduled:session_end`, `worker:started`, `sending`
+and `captured:...`.
 
 | Disposition | Meaning |
 | ----------- | ------- |
