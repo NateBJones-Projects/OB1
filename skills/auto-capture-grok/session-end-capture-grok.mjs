@@ -26,6 +26,9 @@ const MIN_USER_TURNS = 3;
 // Cap the ingest payload under the embedding model's ~8191-token limit
 // (text-embedding-3-small). Long sessions otherwise make /ingest return HTTP 500.
 const MAX_INGEST_CHARS = Number(process.env.OB_CAPTURE_MAX_CHARS) || 24000;
+// Extra text to screen around the cut: 15,000 characters after the start part
+// and 10,000 before the end part (truncateMiddle splits its budget 60/40).
+const SCREEN_MARGIN_CHARS = 25000;
 const RETRY_MAX_ATTEMPTS = 5;
 const RETRY_BATCH_SIZE = 3;
 // Leave fresh entries alone: their original request may still be running on
@@ -163,7 +166,7 @@ function escapeThoughtContent(text) {
     .replace(/<\/thought_content>/gi, "</thought_content_escaped>");
 }
 
-function formatTranscript(parsed, projectName) {
+function formatTranscript(parsed, projectName, maxChars = MAX_INGEST_CHARS) {
   const header = [
     "Grok Session Transcript",
     `Project: ${projectName}`,
@@ -178,7 +181,7 @@ function formatTranscript(parsed, projectName) {
 
   // Keep the payload under the embedding token limit: preserve the start and
   // end of the session, drop the middle.
-  body = truncateMiddle(body, MAX_INGEST_CHARS - header.length - 40);
+  body = truncateMiddle(body, maxChars - header.length - 40);
 
   return `${header}\n\n<thought_content>\n${body}\n</thought_content>`;
 }
@@ -191,6 +194,50 @@ function truncateMiddle(text, budget) {
   const headLen = Math.floor(keep * 0.6);
   const tailLen = keep - headLen;
   return text.slice(0, headLen) + marker + text.slice(text.length - tailLen);
+}
+
+// Tokens recognizable by prefix. The last two are JSON Web Tokens: a cut-off one,
+// and a whole one, whose payload can be short and whose JSON can start with a blank.
+const TOKEN_PATTERNS = [
+  /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|tskey-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/,
+  /\b(?:github_pat_\w{20,}|glpat-[\w-]{20,}|sb_secret_[\w-]{20,}|sbp_\w{20,}|[rs]k_(?:live|test)_\w{16,}|AIza[\w-]{35})/,
+  /(?<!\w|[\w-]-)eyJ[\w-]{10,500}\.eyJ[\w-]{10,}/,
+  /(?<!\w|[\w-]-)e(?:y[JA]|w[o0k])[\w-]{10,500}\.e[\w-]{2,8000}\.[\w-]{20,}/,
+];
+
+// Returns why this text must not be sent, or "". Tool output is not checked, because
+// this hook never sends it. Keep the patterns in step with auto-capture-codex.
+function sensitivityReason(text) {
+  // JSON escaping hides secrets from the patterns: a key after \n or before \" no
+  // longer looks like one. Screen the text with and without those escapes. Take
+  // each run of backslashes whole and collapse blank runs, so that neither makes
+  // screening slow.
+  const raw = String(text || "").replace(/\s{2,}/g, " ");
+  const unescaped = raw
+    .replace(/\\+([^\\]?)/g, (run, next) => (next && "nrt".includes(next) ? " " : /["']/.test(next) ? next : run))
+    .replace(/\s{2,}/g, " ");
+  return matchSecret(raw) || (unescaped === raw ? "" : matchSecret(unescaped));
+}
+
+function matchSecret(value) {
+  if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(value)) return "private_key";
+  if (/\botpauth:\/\//i.test(value)) return "otp_seed";
+  if (TOKEN_PATTERNS.some((pattern) => pattern.test(value))) return "token_pattern";
+  if (/[?&](?:key|token|access_token|api_key)=[A-Za-z0-9_-]{24,}/i.test(value)) return "credential_url";
+  if (/(?:\b(?:password|passphrase|api[_ -]?key|access[_ -]?token|client[_ -]?secret|bot[_ -]?token|authorization|bearer)\b|\b[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b)\s*["']?\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{16,}/i.test(value)) return "credential_assignment";
+  if (/\bauthorization\s*["'`]?\]?\s*[:=]\s*["'`]?(?:bearer|basic|token)\s+[\w./+=~-]{8,}/i.test(value)) return "credential_header";
+  // In prose, only a value with a digit counts.
+  if (/\b(?:bearer|basic)\s+(?=[a-z_./+=~-]{0,200}\d)[\w./+=~-]{16,}/i.test(value)) return "credential_header";
+  // Headers such as x-api-key. Skip code that reads the value, such as process.env.KEY.
+  if (/(?<!\w|[\w-]-)x-[a-z0-9-]{0,40}(?:token|key|secret|password)\s*["'`]?\]?\s*[:=]\s*["'`]?(?![a-z_$]+\.[a-z_$.]+(?![\w/+=~-]))[\w./+=~-]{16,}/i.test(value)) return "credential_header";
+  return "";
+}
+
+// Cutting a long session to size can split a secret so that it no longer looks
+// like one, so also check the text with a margin kept on both sides of the cut.
+function screenSession(parsed, projectName, formattedText) {
+  return sensitivityReason(formattedText)
+    || sensitivityReason(formatTranscript(parsed, projectName, MAX_INGEST_CHARS + SCREEN_MARGIN_CHARS));
 }
 
 function buildImportKey(sessionId, formattedText) {
@@ -279,6 +326,20 @@ async function processRetryQueue(ingestUrl, mcpKey) {
       entry = JSON.parse(fs.readFileSync(filePath, "utf8"));
     } catch {
       fs.renameSync(filePath, path.join(RETRY_DEAD_DIR, claimed));
+      continue;
+    }
+
+    // Screen queued entries again: a newer version of this hook may catch more.
+    // Delete a match; Grok still has the original transcript.
+    const reason = sensitivityReason(entry?.text);
+    if (reason) {
+      let outcome = `skipped:${reason}`;
+      try {
+        fs.rmSync(filePath, { force: true });
+      } catch {
+        outcome = "error:refused_entry_not_deleted";
+      }
+      appendLog(original.replace(/^\d+-|\.json$/g, ""), "retry", 0, outcome);
       continue;
     }
 
@@ -414,6 +475,15 @@ async function main() {
   }
 
   const formattedText = formatTranscript(parsed, projectName);
+  const sensitive = screenSession(parsed, projectName, formattedText);
+  if (sensitive) {
+    // Log the kind of match only, never the text. Nothing is queued or sent.
+    const safeName = sensitivityReason(projectName) ? "withheld" : projectName;
+    appendLog(parsed.sessionId, safeName, parsed.userTurns, `skipped:${sensitive}`);
+    const { ingestUrl, mcpKey } = ingestTarget();
+    if (IS_WORKER && ingestUrl && mcpKey) await processRetryQueue(ingestUrl, mcpKey);
+    process.exit(0);
+  }
   const importKey = buildImportKey(parsed.sessionId, formattedText);
 
   const { ingestUrl, mcpKey } = ingestTarget();

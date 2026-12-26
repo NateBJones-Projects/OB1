@@ -39,9 +39,13 @@ captures nothing. This adapter parses the Grok `chat_history` format directly.
    waits at most 10 seconds for `SessionEnd` hooks when it exits. The worker does
    the parsing and sending. If it can't start, the hook only queues the session
    for a later session end to send.
-4. The formatted transcript is capped at 24k chars (embedding token limit), saved
-   to a local retry queue, and POSTed to the Open Brain REST `/ingest` endpoint
-   for automatic thought extraction. An `import_key` de-dupes retries.
+4. The formatted transcript is capped at 24k chars (embedding token limit).
+   Sessions that appear to contain credentials are refused. This is pattern
+   matching, so it can miss a secret; see
+   [Screening](./README.md#screening).
+5. The transcript is saved to a local retry queue and POSTed to the Open Brain REST
+   `/ingest` endpoint for automatic thought extraction. An `import_key` de-dupes
+   retries.
 
 All errors are logged and swallowed — the hook never blocks Grok shutdown.
 
@@ -63,11 +67,13 @@ See [README.md](./README.md) for full install steps. In short:
 After a real Grok session ends, check the log:
 
 ```
-tail -1 ~/.grok/logs/ambient-capture-grok.log
+tail -5 ~/.grok/logs/ambient-capture-grok.log
 ```
 
-A working capture reads `disposition=captured:...`. `skipped:too_short`,
+Find the line with your session's ID. A working capture reads
+`disposition=captured:...`. `skipped:too_short`,
 `skipped:no_chat_history`, or `error:missing_env` mean it ran but didn't ingest.
+`skipped:token_pattern` and similar mean screening refused the session.
 
 ## Environment knobs
 

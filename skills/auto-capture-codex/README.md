@@ -47,7 +47,7 @@ for an embedding and metadata. Tool calls, tool output and the context Codex gen
 
 The hook refuses the whole session, and logs only the reason, if it finds:
 
-- A private key or a one-time-password seed
+- A private key or an `otpauth://` link (a one-time-password setup code)
 - A JSON Web Token, or a token with a known prefix (OpenAI, Anthropic, GitHub,
   GitLab, Slack, Stripe, Google, AWS, Supabase and Tailscale)
 - An `Authorization` value, an `x-...-key` header, a URL with a key in it, or a value

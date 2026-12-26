@@ -1,6 +1,6 @@
 {
   "name": "Auto-Capture Grok Adapter",
-  "description": "Grok CLI adapter for the auto-capture skill. Captures Grok sessions to Open Brain at session end via a native SessionEnd hook, parsing Grok's chat_history transcript format.",
+  "description": "Grok CLI adapter for the auto-capture skill. Captures Grok sessions to Open Brain at session end via a native SessionEnd hook, screens them for credentials, and parses Grok's chat_history transcript format.",
   "category": "skills",
   "author": {
     "name": "Ezana Azene",

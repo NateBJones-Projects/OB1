@@ -18,9 +18,11 @@ The adapter installs as a Grok `SessionEnd` hook. When a session ends:
 
 1. The hook script locates and reads the session's `chat_history.jsonl`.
 2. Short sessions (< 3 user turns) are skipped.
-3. The transcript is formatted, capped to a safe size, saved to a local retry
-   queue, and POSTed to the Open Brain REST `/ingest` endpoint for automatic
-   thought extraction. The queued copy is removed once the server accepts it.
+3. The transcript is formatted and capped to a safe size. Sessions that appear to
+   contain credentials are refused (see [Screening](#screening)).
+4. The rest are saved to a local retry queue and POSTed to the Open Brain REST
+   `/ingest` endpoint for automatic thought extraction. The queued copy is removed
+   once the server accepts it.
 
 The hook itself only starts a detached background worker and exits, because
 Grok waits at most 10 seconds for `SessionEnd` hooks when it exits and an ingest
@@ -30,6 +32,28 @@ end sends it.
 
 Grok has a **native `SessionEnd` event**, so the hook fires exactly once at session
 end, with no per-turn firing and no debounce.
+
+## Screening
+
+The hook refuses the whole session if it finds any of these. It logs the reason,
+never the matching text:
+
+- A private key or an `otpauth://` link (a one-time-password setup code)
+- A JSON Web Token, or a token with a known prefix (OpenAI, Anthropic, GitHub,
+  GitLab, Slack, Stripe, Google, AWS, Supabase and Tailscale)
+- An `Authorization` value, an `x-...-key` header, a URL with a key in it, or a value
+  assigned to a name such as `password` or `API_KEY`
+
+A refused session is not queued. Queued sessions are screened again before each
+retry, and deleted from the queue on a match.
+
+It checks the text that would be sent, plus some of the text on each side of the
+part dropped from long sessions. Tool output is not sent, so it is not checked.
+Expect false positives, such as sessions that work on test keys.
+
+This is pattern matching, not a guarantee: a secret that matches no pattern is
+sent. For example, a password or an `x-...-key` value under 16 characters is not
+caught. Don't install the hook if your sessions must never leave your machine.
 
 ## Why This Isn't the Claude Code Adapter
 
@@ -102,19 +126,22 @@ Grok session, so the hook is active. You can confirm it with `grok inspect`.
 About a minute after a real Grok session ends:
 
 ```bash
-tail -1 ~/.grok/logs/ambient-capture-grok.log
+tail -5 ~/.grok/logs/ambient-capture-grok.log
 ```
 
-You want `disposition=captured:...`. Other outcomes:
+Find the line with your session's ID. You want `disposition=captured:...`. Other
+outcomes:
 
 | Disposition | Meaning |
 | ----------- | ------- |
 | `captured:...` | Success — a thought was ingested |
 | `skipped:too_short` | Under the minimum user-turn threshold |
 | `skipped:no_chat_history` | The session transcript could not be located |
+| `skipped:private_key`, `skipped:token_pattern` and similar | [Screening](#screening) refused the session |
 | `queued:unconfirmed_after_...ms` | No reply in time; a later session end resends it |
 | `queued:worker_not_started` | The background worker couldn't start; a later session end sends it |
 | `error:http_5xx` / `error:fetch:...` | Send failed; a later session end resends it (5 attempts, then `dead/`) |
+| `error:refused_entry_not_deleted` | Screening refused a queued session, but its file couldn't be deleted. It was not sent; delete it from `~/.grok/data/capture-retry-queue/` |
 | `error:missing_env` | `SUPABASE_URL` / `MCP_ACCESS_KEY` not found |
 
 ## Configuration
@@ -130,5 +157,5 @@ You want `disposition=captured:...`. Other outcomes:
 - The payload is capped at 24k chars because the ingest embedding model has a
   ~8191-token limit; oversized payloads otherwise fail with HTTP 500. The cap
   keeps the start and end of the session and drops the middle with a marker.
-- Full session transcripts are sent to Open Brain, and each capture spends a
+- Session transcripts are sent to Open Brain up to that cap, and each capture spends a
   small amount of LLM credit on metadata extraction.
