@@ -469,15 +469,12 @@ export function parseStructuredCapture(content: string): StructuredCapture {
 
   const typeHint = normalizeTypeHint(match[1] ?? "");
   const topicHint = (match[2] ?? "").trim().slice(0, 80) || null;
-  const thoughtBody = (match[3] ?? "").trim();
   const nextStep = (match[4] ?? "").trim().slice(0, 180) || null;
-  const normalizedText = nextStep
-    ? `${thoughtBody} Next step: ${nextStep}`
-    : thoughtBody;
 
   return {
     matched: true,
-    normalizedText,
+    // Keep the text as written: full-text search must still find the [tags].
+    normalizedText: trimmed,
     typeHint,
     topicHint,
     nextStep,
